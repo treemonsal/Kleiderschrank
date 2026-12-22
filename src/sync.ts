@@ -26,6 +26,7 @@ import {
   type SyncSides,
 } from './sync-model'
 import { feedbackKey, OCCASIONS, type OutfitFeedback } from './outfit-model'
+import { withoutLostLooks } from './chat-model'
 
 export const SYNC_FILE = 'mystyle-sync.json'
 /** Photos nobody references any more are removed after a day. */
@@ -85,6 +86,28 @@ export function rekeyFeedback(value: unknown): unknown {
       byId.set(key, record)
   }
   return [...byId.values()]
+}
+
+/**
+ * Earlier versions could leave a chat suggestion that points at a deleted
+ * piece in the Drive copy, which made the whole copy unreadable. Takes such
+ * suggestions out and tells whether the copy has to be written again.
+ */
+function healChat(raw: Record<string, unknown>): boolean {
+  const messages = (raw.chat as { messages?: unknown } | null | undefined)
+    ?.messages
+  if (!Array.isArray(messages)) return false
+  const known = new Set(
+    (raw.garments as { id?: unknown }[]).map((item) => item?.id),
+  )
+  let healed = false
+  for (const message of messages) {
+    const ids: unknown = message?.look?.garmentIds
+    if (!Array.isArray(ids) || ids.every((id) => known.has(id))) continue
+    delete message.look
+    healed = true
+  }
+  return healed
 }
 
 function single(value: unknown, id: string): SyncRecord[] {
@@ -182,6 +205,7 @@ export async function syncWithDrive(
     deleted = 0
   let remoteSides: SyncSides | undefined
   let raw: Record<string, unknown> = {}
+  let healed = false
   let plan: ReturnType<typeof syncPlan> | undefined
   if (dataFile) {
     const text = await (await downloadFile(token, dataFile.id, fetcher)).text()
@@ -198,6 +222,8 @@ export async function syncWithDrive(
         'Die Daten in Google Drive sind beschädigt. Auf diesem Gerät wurde nichts verändert.',
       )
     }
+    healed = healChat(raw)
+    const readable = healed ? JSON.stringify(raw) : text
     raw.feedback = rekeyFeedback(raw.feedback)
     remoteSides = sidesOf(raw)
     const local = await readBackupData(database)
@@ -227,7 +253,7 @@ export async function syncWithDrive(
         }
     let remote: BackupData
     try {
-      remote = parseFullBackup(text, photos)
+      remote = parseFullBackup(readable, photos)
     } catch {
       throw new Error(
         'Die Daten in Google Drive sind beschädigt. Auf diesem Gerät wurde nichts verändert.',
@@ -349,6 +375,13 @@ export async function syncWithDrive(
       )
       for (const entry of await database.calendar.toArray())
         if (!looks.has(entry.outfitId)) await database.calendar.delete(entry.id)
+      const chat = await database.chat.get('stylist')
+      const conversation = chat && withoutLostLooks(chat, garmentIds)
+      if (conversation && conversation !== chat)
+        await database.chat.put({
+          ...conversation,
+          revision: crypto.randomUUID(),
+        })
       const preferences = await database.preferences.get('personal')
       if (
         preferences?.dailySelection &&
@@ -411,6 +444,7 @@ export async function syncWithDrive(
   const document = JSON.parse(json)
   const unchanged =
     !!remoteSides &&
+    !healed &&
     sameSnapshot(sidesOf(document), remoteSides) &&
     (document.preferences?.updatedAt ?? null) ===
       ((raw.preferences as { updatedAt?: string } | null)?.updatedAt ?? null)

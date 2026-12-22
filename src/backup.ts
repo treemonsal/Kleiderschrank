@@ -14,6 +14,7 @@ import { parseStyleInterview } from './style-interview'
 import {
   MAX_CHAT_MESSAGES,
   MAX_CHAT_INPUT,
+  withoutLostLooks,
   type ChatSession,
 } from './chat-model'
 import { blobToDataURL } from './photos'
@@ -64,15 +65,22 @@ const invalid = () =>
     'Die Datei ist keine gültige MyStyle-Sicherung (Version 1 bis 8). Es wurde nichts verändert.',
   )
 export async function readBackupData(database = db): Promise<BackupData> {
-  return database.transaction('r', database.tables, async () => ({
-    garments: await database.garments.toArray(),
-    outfits: await database.outfits.toArray(),
-    feedback: await database.feedback.toArray(),
-    preferences: (await database.preferences.get('personal')) ?? null,
-    calendar: await database.calendar.toArray(),
-    weather: (await database.weather.get('local')) ?? null,
-    chat: (await database.chat.get('stylist')) ?? null,
-  }))
+  return database.transaction('r', database.tables, async () => {
+    const garments = await database.garments.toArray()
+    const chat = await database.chat.get('stylist')
+    return {
+      garments,
+      outfits: await database.outfits.toArray(),
+      feedback: await database.feedback.toArray(),
+      preferences: (await database.preferences.get('personal')) ?? null,
+      calendar: await database.calendar.toArray(),
+      weather: (await database.weather.get('local')) ?? null,
+      // One suggestion with a missing piece would make the whole file invalid.
+      chat: chat
+        ? withoutLostLooks(chat, new Set(garments.map((item) => item.id)))
+        : null,
+    }
+  })
 }
 export async function createDatabaseBackup(database = db): Promise<string> {
   const data = await readBackupData(database)
