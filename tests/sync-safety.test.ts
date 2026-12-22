@@ -1,17 +1,23 @@
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDatabaseBackup, parseFullBackup } from '../src/backup'
+import {
+  createDatabaseBackup,
+  importFullBackup,
+  parseFullBackup,
+} from '../src/backup'
 import { localDay } from '../src/calendar'
 import { markWorn, saveCalendarEntry, undoWorn } from '../src/calendar-db'
 import {
   deleteGarment,
   saveGarment,
   saveOutfit,
+  updatePreferences,
   WardrobeDatabase,
 } from '../src/db'
 import type { GarmentDraft } from '../src/model'
 import { DEFAULT_OUTFIT_OPTIONS } from '../src/outfit-model'
+import { saveShoppingPreferences } from '../src/shopping-db'
 import { SYNC_FILE, syncWithDrive } from '../src/sync'
 import { FakeDrive } from './fixtures/fake-drive'
 
@@ -349,5 +355,36 @@ describe('Eigene Entscheidungen überleben den nächsten Abgleich', () => {
     const entry = await phone.calendar.get(today)
     expect(entry?.status).toBe('planned')
     expect(entry?.note).toBe('Termin')
+  })
+
+  it('eine ersetzende Sicherung wird nicht wieder überschrieben', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    const [shirt] = await wardrobe(phone)
+    await updatePreferences({ displayName: 'Vorher' }, phone)
+    await saveShoppingPreferences({ maxPriceCHF: 25 }, phone)
+    await sync(drive, phone)
+    const backup = await createDatabaseBackup(phone)
+    const current = (await phone.garments.get(shirt))!
+    await saveGarment({ ...current, name: 'Versehen' }, current, phone)
+    await saveGarment(draft('Fehlkauf', 'Jacken'), undefined, phone)
+    await updatePreferences({ displayName: 'Nachher' }, phone)
+    await saveShoppingPreferences({ maxPriceCHF: 100 }, phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    await importFullBackup(parseFullBackup(backup), 'replace', phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    for (const each of [phone, computer]) {
+      expect(await names(each)).toEqual(['Hemd', 'Hose', 'Schuh'])
+      const preferences = await each.preferences.get('personal')
+      expect(preferences?.displayName).toBe('Vorher')
+      expect(preferences?.shopping?.maxPriceCHF).toBe(25)
+    }
+    // Restoring must still leave valid data behind.
+    expect(
+      parseFullBackup(await createDatabaseBackup(phone)).garments,
+    ).toHaveLength(3)
   })
 })

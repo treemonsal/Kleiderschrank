@@ -634,12 +634,77 @@ export function parseFullBackup(
   }
   return { garments, outfits, feedback, preferences, calendar, weather, chat }
 }
-export async function importFullBackup(
+/**
+ * With Google sync, a restored backup would lose against the newer copies in
+ * Drive and the next sync would quietly undo it. Everything that changed here
+ * since the backup therefore counts as edited now.
+ */
+async function newerThanSync(
   data: BackupData,
+  database: typeof db,
+): Promise<BackupData> {
+  const states = await database.syncState.toArray()
+  if (!states.length) return data
+  const current = await readBackupData(database)
+  const known = new Map<string, string>()
+  const note = (key: string, updatedAt: string) => {
+    if (updatedAt > (known.get(key) ?? '')) known.set(key, updatedAt)
+  }
+  for (const { base } of states)
+    for (const [key, updatedAt] of Object.entries(base)) note(key, updatedAt)
+  const restamp = <T extends { updatedAt: string }>(
+    key: string,
+    item: T,
+  ): T => {
+    const newer = known.get(key) ?? ''
+    return newer > item.updatedAt
+      ? {
+          ...item,
+          updatedAt: new Date(
+            Math.max(Date.now(), Date.parse(newer) + 1),
+          ).toISOString(),
+        }
+      : item
+  }
+  const list = <T extends { id: string; updatedAt: string }>(
+    name: 'garments' | 'outfits' | 'feedback' | 'calendar',
+    items: T[],
+  ) => {
+    for (const item of current[name] ?? [])
+      note(`${name}:${item.id}`, item.updatedAt)
+    return items.map((item) => restamp(`${name}:${item.id}`, item))
+  }
+  if (current.preferences) note('preferences', current.preferences.updatedAt)
+  let preferences = data.preferences && restamp('preferences', data.preferences)
+  // Interview and budget have their own clocks inside the preferences.
+  if (preferences && preferences !== data.preferences) {
+    const { styleInterview, shopping, updatedAt } = preferences
+    preferences = {
+      ...preferences,
+      ...(styleInterview
+        ? { styleInterview: { ...styleInterview, updatedAt } }
+        : {}),
+      ...(shopping ? { shopping: { ...shopping, updatedAt } } : {}),
+    }
+  }
+  return {
+    ...data,
+    garments: list('garments', data.garments),
+    outfits: list('outfits', data.outfits),
+    feedback: list('feedback', data.feedback),
+    calendar: list('calendar', data.calendar ?? []),
+    preferences,
+    chat: data.chat && restamp('chat:stylist', data.chat),
+  }
+}
+export async function importFullBackup(
+  backup: BackupData,
   mode: 'merge' | 'replace',
   database = db,
 ): Promise<number> {
   return database.transaction('rw', database.tables, async () => {
+    const data =
+      mode === 'replace' ? await newerThanSync(backup, database) : backup
     if (mode === 'replace') {
       await database.garments.clear()
       await database.outfits.clear()
