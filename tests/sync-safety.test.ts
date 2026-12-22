@@ -2,7 +2,14 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDatabaseBackup, parseFullBackup } from '../src/backup'
-import { deleteGarment, saveGarment, WardrobeDatabase } from '../src/db'
+import { localDay } from '../src/calendar'
+import { markWorn, saveCalendarEntry, undoWorn } from '../src/calendar-db'
+import {
+  deleteGarment,
+  saveGarment,
+  saveOutfit,
+  WardrobeDatabase,
+} from '../src/db'
 import type { GarmentDraft } from '../src/model'
 import { DEFAULT_OUTFIT_OPTIONS } from '../src/outfit-model'
 import { SYNC_FILE, syncWithDrive } from '../src/sync'
@@ -313,5 +320,34 @@ describe('Gelöschte Stücke im Gesprächsverlauf', () => {
     const restored = parseFullBackup(await createDatabaseBackup(phone))
     expect(restored.garments).toHaveLength(2)
     expect(restored.chat?.messages[1].look).toBeUndefined()
+  })
+})
+
+describe('Eigene Entscheidungen überleben den nächsten Abgleich', () => {
+  it('„Rückgängig“ nach „Heute getragen“ bleibt zurückgenommen', async () => {
+    const drive = new FakeDrive()
+    const phone = device()
+    const ids = await wardrobe(phone)
+    const today = localDay()
+    const outfitId = await saveOutfit(ids, DEFAULT_OUTFIT_OPTIONS, phone)
+    await saveCalendarEntry(
+      { day: today, outfitId, status: 'planned', note: 'Termin' },
+      null,
+      phone,
+    )
+    const planned = (await phone.calendar.get(today))!
+    const { undo } = await markWorn(
+      ids,
+      DEFAULT_OUTFIT_OPTIONS,
+      today,
+      planned.updatedAt,
+      phone,
+    )
+    await sync(drive, phone)
+    await undoWorn(undo, phone)
+    await sync(drive, phone)
+    const entry = await phone.calendar.get(today)
+    expect(entry?.status).toBe('planned')
+    expect(entry?.note).toBe('Termin')
   })
 })
