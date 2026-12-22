@@ -10,6 +10,8 @@ const files: Record<string, { body: string; type: string; hash: string }> = {
 const env = {
   SITE: {
     async getWithMetadata(key: string) {
+      if (new TextEncoder().encode(key).length > 512)
+        throw new Error('KV GET failed: 414 key too long')
       const file = files[key]
       return file
         ? {
@@ -44,6 +46,19 @@ describe('Website-Worker', () => {
       env,
     )
     expect(post.status).toBe(405)
+  })
+
+  it('erkennt unveränderte Dateien auch nach Komprimierung', async () => {
+    // Cloudflare turns the ETag into a weak one when it compresses the file.
+    for (const tag of ['W/"a1"', '"alt", W/"a1"'])
+      expect((await get('/', { 'If-None-Match': tag })).status).toBe(304)
+    expect((await get('/', { 'If-None-Match': 'W/"alt"' })).status).toBe(200)
+  })
+
+  it('stürzt bei kaputten oder überlangen Adressen nicht ab', async () => {
+    expect((await get('/%E0%A4%A')).status).toBe(404)
+    // Workers KV refuses keys above 512 bytes with an exception.
+    expect((await get(`/${'a'.repeat(600)}`)).status).toBe(404)
   })
 
   it('hält App-Hülle und Service Worker frisch', () => {
