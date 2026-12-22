@@ -53,10 +53,39 @@ export interface SyncPlan {
   deletions: Record<SyncCollection, Set<string>>
 }
 
+/** Per device, the time of its last upload that a Drive copy contains. */
+export type SyncClock = Record<string, number>
+
+export function parseClock(value: unknown): SyncClock | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined
+  return Object.fromEntries(
+    Object.entries(value).filter(([, at]) => Number.isFinite(at)),
+  ) as SyncClock
+}
+/**
+ * Whether a copy builds on everything this device has already seen. If not,
+ * two uploads crossed: what the copy lacks was overwritten, not deleted.
+ */
+export function buildsOn(clock: SyncClock, seen: SyncClock): boolean {
+  return Object.entries(seen).every(
+    ([device, at]) => (clock[device] ?? 0) >= at,
+  )
+}
+export function mergeClocks(...clocks: SyncClock[]): SyncClock {
+  const merged: SyncClock = {}
+  for (const clock of clocks)
+    for (const [device, at] of Object.entries(clock))
+      merged[device] = Math.max(merged[device] ?? 0, at)
+  return merged
+}
+
+/** `trusted`: a record missing in `remote` was deleted there, not lost. */
 export function syncPlan(
   local: SyncSides,
   remote: SyncSides,
   base: SyncBase,
+  trusted = true,
 ): SyncPlan {
   const plan: SyncPlan = {
     imports: {} as SyncPlan['imports'],
@@ -74,7 +103,8 @@ export function syncPlan(
         base[`${collection}:${id}`],
       )
       if (decision === 'import') plan.imports[collection].add(id)
-      if (decision === 'deleteLocal') plan.deletions[collection].add(id)
+      if (decision === 'deleteLocal' && trusted)
+        plan.deletions[collection].add(id)
     }
   }
   return plan

@@ -72,8 +72,172 @@ async function wardrobe(database: WardrobeDatabase) {
   const shoes = await saveGarment(draft('Schuh', 'Schuhe'), undefined, database)
   return [shirt, pants, shoes]
 }
-const sync = (drive: FakeDrive, database: WardrobeDatabase) =>
-  syncWithDrive(drive.token, 'acc', database, drive.fetch)
+const sync = (
+  drive: FakeDrive,
+  database: WardrobeDatabase,
+  fetcher = drive.fetch,
+) => syncWithDrive(drive.token, 'acc', database, fetcher)
+/** Runs `meanwhile` once, right before the first request that matches. */
+function interrupt(
+  drive: FakeDrive,
+  matches: (method: string, url: string) => boolean,
+  meanwhile: () => Promise<unknown>,
+) {
+  let done = false
+  return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (!done && matches(init.method ?? 'GET', String(input))) {
+      done = true
+      await meanwhile()
+    }
+    return drive.fetch(input, init)
+  }) as typeof fetch
+}
+const upload = (method: string) => method === 'PATCH' || method === 'POST'
+
+describe('Gleichzeitiger Abgleich zweier Geräte', () => {
+  it('verliert kein Stück, wenn sich zwei Uploads überholen', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    await wardrobe(phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    await saveGarment(draft('Neue Jacke', 'Jacken'), undefined, phone)
+    await saveGarment(draft('Neuer Mantel', 'Jacken'), undefined, computer)
+    // The phone has read the Drive copy; before it writes, the computer
+    // finishes a whole sync of its own.
+    await sync(
+      drive,
+      phone,
+      interrupt(drive, upload, () => sync(drive, computer)),
+    )
+    await sync(drive, computer)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    const all = ['Hemd', 'Hose', 'Neue Jacke', 'Neuer Mantel', 'Schuh']
+    expect(await names(phone)).toEqual(all)
+    expect(await names(computer)).toEqual(all)
+  })
+
+  it('verliert auch nichts, wenn der Upload erst nach der Prüfung überholt wird', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    await wardrobe(phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    await saveGarment(draft('Neuer Mantel', 'Jacken'), undefined, computer)
+    const old = drive.byName(SYNC_FILE)!.bytes.slice()
+    await sync(drive, computer)
+    // Another device that never saw the coat overwrites the Drive copy.
+    drive.byName(SYNC_FILE)!.bytes = old
+    await sync(drive, computer)
+    await sync(drive, phone)
+    expect(await names(computer)).toContain('Neuer Mantel')
+    expect(await names(phone)).toContain('Neuer Mantel')
+  })
+
+  it('beginnt neu, wenn während der Fotos ein anderes Gerät fertig wird', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    await wardrobe(phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    const jacket = await saveGarment(
+      draft('Neue Jacke', 'Jacken'),
+      undefined,
+      phone,
+    )
+    await phone.garments.update(jacket, {
+      photo: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])], {
+        type: 'image/jpeg',
+      }),
+    })
+    await saveGarment(draft('Neuer Mantel', 'Jacken'), undefined, computer)
+    await sync(
+      drive,
+      phone,
+      interrupt(drive, upload, () => sync(drive, computer)),
+    )
+    const document = JSON.parse(
+      new TextDecoder().decode(drive.byName(SYNC_FILE)!.bytes),
+    )
+    // Nothing is missing in Drive, not even for a moment.
+    expect(
+      document.garments.map((item: { name: string }) => item.name).sort(),
+    ).toEqual(['Hemd', 'Hose', 'Neue Jacke', 'Neuer Mantel', 'Schuh'])
+    expect(await names(phone)).toContain('Neuer Mantel')
+  })
+
+  it('Gelöschtes bleibt auch nach langer Pause und vielen Uploads gelöscht', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    const [shirt] = await wardrobe(phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    await deleteGarment(shirt, phone)
+    for (let i = 0; i < 5; i++) {
+      await saveGarment(draft(`Neu ${i}`, 'Jacken'), undefined, phone)
+      await sync(drive, phone)
+    }
+    await sync(drive, computer)
+    expect(await names(computer)).not.toContain('Hemd')
+    await sync(drive, phone)
+    expect(await names(phone)).toEqual(await names(computer))
+  })
+
+  it('ein abgebrochener Upload lässt Gelöschtes nicht zurückkommen', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    await wardrobe(phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    const jacket = await saveGarment(
+      draft('Neue Jacke', 'Jacken'),
+      undefined,
+      computer,
+    )
+    await sync(drive, computer)
+    await saveGarment(draft('Socken', 'Accessoires'), undefined, phone)
+    // The phone takes the jacket over, then loses the connection.
+    const offline = (async (input, init = {}) => {
+      if (upload(init.method ?? 'GET')) throw new TypeError('offline')
+      return drive.fetch(input, init)
+    }) as typeof fetch
+    await expect(sync(drive, phone, offline)).rejects.toThrow('erreichbar')
+    expect(await names(phone)).toContain('Neue Jacke')
+    await deleteGarment(jacket, phone)
+    await sync(drive, phone)
+    await sync(drive, computer)
+    expect(await names(phone)).not.toContain('Neue Jacke')
+    expect(await names(computer)).not.toContain('Neue Jacke')
+  })
+
+  it('führt zwei gleichzeitig angelegte Drive-Kopien zusammen', async () => {
+    const drive = new FakeDrive()
+    const phone = device(),
+      computer = device()
+    await saveGarment(draft('Vom iPhone', 'Jacken'), undefined, phone)
+    await saveGarment(draft('Vom Computer', 'Jacken'), undefined, computer)
+    // Both sign in for the first time: both find an empty app folder.
+    await sync(
+      drive,
+      phone,
+      interrupt(drive, upload, () => sync(drive, computer)),
+    )
+    for (const each of [phone, computer, phone, computer])
+      await sync(drive, each)
+    const all = ['Vom Computer', 'Vom iPhone']
+    expect(await names(phone)).toEqual(all)
+    expect(await names(computer)).toEqual(all)
+    expect(
+      [...drive.files.values()].filter((file) => file.name === SYNC_FILE),
+    ).toHaveLength(1)
+  })
+})
 
 describe('Gelöschte Stücke im Gesprächsverlauf', () => {
   const chat = (ids: string[], updatedAt: string) => ({

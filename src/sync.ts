@@ -15,6 +15,9 @@ import {
   type DriveFile,
 } from './drive'
 import {
+  buildsOn,
+  mergeClocks,
+  parseClock,
   parsePhotoRef,
   photoFileName,
   photoRef,
@@ -22,6 +25,8 @@ import {
   snapshotBase,
   SYNC_COLLECTIONS,
   syncPlan,
+  type SyncClock,
+  type SyncPlan,
   type SyncRecord,
   type SyncSides,
 } from './sync-model'
@@ -150,6 +155,7 @@ async function syncDocument(
   carry: Partial<
     Record<'garments' | 'outfits' | 'feedback' | 'calendar', unknown[]>
   >,
+  clock: SyncClock,
 ): Promise<{
   json: string
   photos: Map<string, Blob>
@@ -173,6 +179,7 @@ async function syncDocument(
     app: 'MyStyle',
     version: 8,
     sync: 1,
+    clock,
     exportedAt: new Date().toISOString(),
     outfits: [...data.outfits, ...(carry.outfits ?? [])],
     feedback: [...data.feedback, ...(carry.feedback ?? [])],
@@ -184,6 +191,16 @@ async function syncDocument(
   return { json, photos }
 }
 
+/** Which Drive copies exist, and in which version. */
+const copiesIn = (files: DriveFile[]) =>
+  files
+    .filter((file) => file.name === SYNC_FILE)
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+const versionsOf = (files: DriveFile[]) =>
+  copiesIn(files)
+    .map((file) => `${file.id} ${file.modifiedTime}`)
+    .join()
+
 /**
  * One full sync with the person's Drive: bring in newer and deleted records
  * from other devices atomically, then upload this device's merged state.
@@ -194,21 +211,47 @@ export async function syncWithDrive(
   database: WardrobeDatabase = db,
   fetcher?: typeof fetch,
 ): Promise<SyncResult> {
+  let imported = 0,
+    deleted = 0
+  // Uploading photos can take minutes. If another device finished its own
+  // sync meanwhile, take that in first instead of overwriting it.
+  for (let attempt = 1; ; attempt++) {
+    const round = await syncOnce(token, account, database, attempt < 3, fetcher)
+    imported += round.imported
+    deleted += round.deleted
+    if (!round.overtaken) return { imported, deleted, uploaded: round.uploaded }
+  }
+}
+
+async function syncOnce(
+  token: string,
+  account: string,
+  database: WardrobeDatabase,
+  mayRestart: boolean,
+  fetcher?: typeof fetch,
+): Promise<SyncResult & { overtaken?: boolean }> {
   const files = await listAppFiles(token, fetcher)
   const byName = new Map<string, DriveFile>(
     files.map((file) => [file.name, file]),
   )
-  const dataFile = byName.get(SYNC_FILE)
+  // Two devices signing in at the same moment can each create a copy. All of
+  // them settle on the same one; the others are merged in and then removed.
+  const copies = copiesIn(files)
   const state = await database.syncState.get(account)
-  const base = state?.base ?? {}
+  const device = state?.device ?? crypto.randomUUID()
+  let base = state?.base ?? {},
+    clock = state?.clock ?? {}
   let imported = 0,
     deleted = 0
-  let remoteSides: SyncSides | undefined
-  let raw: Record<string, unknown> = {}
-  let healed = false
-  let plan: ReturnType<typeof syncPlan> | undefined
-  if (dataFile) {
-    const text = await (await downloadFile(token, dataFile.id, fetcher)).text()
+  const remotes: {
+    raw: Record<string, unknown>
+    sides: SyncSides
+    plan: SyncPlan
+    healed: boolean
+  }[] = []
+  for (const copy of copies) {
+    let raw: Record<string, unknown>
+    const text = await (await downloadFile(token, copy.id, fetcher)).text()
     try {
       raw = JSON.parse(text)
       if (
@@ -222,14 +265,18 @@ export async function syncWithDrive(
         'Die Daten in Google Drive sind beschädigt. Auf diesem Gerät wurde nichts verändert.',
       )
     }
-    healed = healChat(raw)
+    const healed = healChat(raw)
     const readable = healed ? JSON.stringify(raw) : text
     raw.feedback = rekeyFeedback(raw.feedback)
-    remoteSides = sidesOf(raw)
+    const remoteSides = sidesOf(raw)
     const local = await readBackupData(database)
     const localSides = sidesOf(local)
-    plan = syncPlan(localSides, remoteSides, base)
-    const planned = plan
+    // Copies written by older versions carry no clock and count as current.
+    const remoteClock = parseClock(raw.clock)
+    const trusted =
+      copies.length === 1 && (!remoteClock || buildsOn(remoteClock, clock))
+    const planned = syncPlan(localSides, remoteSides, base, trusted)
+    remotes.push({ raw, sides: remoteSides, plan: planned, healed })
     // Photos: reuse identical local ones, download only what is missing.
     const photos = new Map<string, Blob>()
     const localPhotos = new Map<string, Blob>()
@@ -391,6 +438,28 @@ export async function syncWithDrive(
           ...preferences,
           dailySelection: undefined,
         })
+      // Remember what both sides share now, even if the upload fails below:
+      // a piece deleted afterwards must not come back.
+      base = { ...base }
+      for (const collection of SYNC_COLLECTIONS) {
+        const here = new Set(
+          await database.table(collection).toCollection().primaryKeys(),
+        )
+        for (const item of remoteSides[collection])
+          if (here.has(item.id))
+            base[`${collection}:${item.id}`] = item.updatedAt
+      }
+      clock =
+        copies.length === 1 && !remoteClock
+          ? {}
+          : mergeClocks(clock, remoteClock ?? {})
+      await database.syncState.put({
+        id: account,
+        base,
+        lastSyncedAt: state?.lastSyncedAt ?? '',
+        device,
+        clock,
+      })
     })
   }
   // Upload this device's merged state, photos first, then the document.
@@ -401,25 +470,29 @@ export async function syncWithDrive(
   const carry: Partial<
     Record<'garments' | 'outfits' | 'feedback' | 'calendar', unknown[]>
   > = {}
-  if (plan)
-    for (const collection of [
-      'garments',
-      'outfits',
-      'feedback',
-      'calendar',
-    ] as const) {
-      const here = new Set(afterSides[collection].map((item) => item.id))
-      carry[collection] = (
-        Array.isArray(raw[collection]) ? (raw[collection] as unknown[]) : []
-      ).filter((item) => {
-        const id = (item as { id?: unknown })?.id
-        return (
+  for (const collection of [
+    'garments',
+    'outfits',
+    'feedback',
+    'calendar',
+  ] as const) {
+    const here = new Set(afterSides[collection].map((item) => item.id))
+    const waiting = new Map<string, { id: string; updatedAt?: string }>()
+    for (const { raw, plan } of remotes)
+      for (const item of Array.isArray(raw[collection])
+        ? (raw[collection] as { id: string; updatedAt?: string }[])
+        : []) {
+        const id = (item as { id?: unknown } | null)?.id
+        if (
           typeof id === 'string' &&
-          plan!.imports[collection].has(id) &&
-          !here.has(id)
+          plan.imports[collection].has(id) &&
+          !here.has(id) &&
+          (waiting.get(id)?.updatedAt ?? '') <= (item.updatedAt ?? '')
         )
-      })
-    }
+          waiting.set(id, item)
+      }
+    carry[collection] = [...waiting.values()]
+  }
   // Carried records must still point at pieces and looks in the document.
   const idsOf = (items: unknown[] | undefined) =>
     (items ?? []).map((item) => (item as { id: string }).id)
@@ -440,27 +513,41 @@ export async function syncWithDrive(
   carry.calendar = carry.calendar?.filter((item) =>
     docOutfits.has((item as { outfitId?: string }).outfitId ?? ''),
   )
-  const { json, photos } = await syncDocument(after, carry)
+  const { json, photos } = await syncDocument(after, carry, {
+    ...clock,
+    [device]: Math.max(Date.now(), (clock[device] ?? 0) + 1),
+  })
   const document = JSON.parse(json)
+  const [remote, ...others] = remotes
   const unchanged =
-    !!remoteSides &&
-    !healed &&
-    sameSnapshot(sidesOf(document), remoteSides) &&
+    !!remote &&
+    !others.length &&
+    !remote.healed &&
+    sameSnapshot(sidesOf(document), remote.sides) &&
     (document.preferences?.updatedAt ?? null) ===
-      ((raw.preferences as { updatedAt?: string } | null)?.updatedAt ?? null)
+      ((remote.raw.preferences as { updatedAt?: string } | null)?.updatedAt ??
+        null)
   let uploaded = false
   if (!unchanged) {
     for (const [hash, blob] of photos)
       if (!byName.has(photoFileName(hash)))
         await uploadFile(token, photoFileName(hash), blob, undefined, fetcher)
+    const overtaken =
+      versionsOf(await listAppFiles(token, fetcher)) !== versionsOf(files)
+    if (overtaken && mayRestart)
+      return { imported, deleted, uploaded, overtaken }
     await uploadFile(
       token,
       SYNC_FILE,
       new Blob([json], { type: 'application/json' }),
-      dataFile?.id,
+      copies[0]?.id,
       fetcher,
     )
     uploaded = true
+    clock = document.clock
+    if (!overtaken)
+      for (const copy of copies.slice(1))
+        await deleteFile(token, copy.id, fetcher).catch(() => undefined)
     const referenced = new Set<string>(
       (document.garments as Record<string, unknown>[]).flatMap((item) =>
         [item.photo, item.cutout].flatMap(
@@ -481,6 +568,8 @@ export async function syncWithDrive(
     id: account,
     base: snapshotBase(afterSides),
     lastSyncedAt: new Date().toISOString(),
+    device,
+    clock,
   })
   return { imported, deleted, uploaded }
 }
