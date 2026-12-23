@@ -1,0 +1,123 @@
+.knopf {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.kn-line,
+.kn-thread,
+.kn-z {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kn-line {
+  stroke: #1d0f0b;
+  stroke-width: 2.2;
+}
+.kn-thread {
+  stroke: #9fc4a3;
+  stroke-width: 4;
+}
+.kn-z {
+  stroke: #9fc4a3;
+  stroke-width: 2.4;
+}
+/* On Home he stands beside the weather he is dressed for. */
+.journal-day-head .home-weather {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 52%;
+}
+.home-weather-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+.closet-empty > .knopf {
+  margin: 0 auto 18px;
+}
+.weather-report-heading .weather-gear {
+  margin: 3px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kn-body {
+    transform-origin: 48px 92px;
+    animation: kn-breathe 3.6s ease-in-out infinite;
+  }
+  .kn-thread {
+    transform-origin: 47px 34px;
+    animation: kn-sway 4.2s ease-in-out infinite;
+  }
+  .kn-eyes {
+    transform-origin: 48px 58px;
+    animation: kn-blink 5.4s linear infinite;
+  }
+  .kn-tail {
+    transform-origin: 66px 79px;
+    animation: kn-sway 2.8s ease-in-out infinite;
+  }
+  .kn-umbrella {
+    transform-origin: 80px 66px;
+    animation: kn-tilt 3.8s ease-in-out infinite;
+  }
+  .kn-happy .kn-left,
+  .kn-happy .kn-right {
+    animation: kn-cheer 0.7s ease-in-out infinite alternate;
+  }
+  .kn-work .kn-right {
+    transform-origin: 72px 70px;
+    animation: kn-sew 1.1s ease-in-out infinite;
+  }
+  .kn-z {
+    animation: kn-z 3.6s ease-in-out infinite;
+  }
+}
+@keyframes kn-breathe {
+  50% {
+    transform: scale(1.015, 0.985);
+  }
+}
+@keyframes kn-sway {
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes kn-tilt {
+  50% {
+    transform: rotate(-4deg);
+  }
+}
+@keyframes kn-blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes kn-cheer {
+  to {
+    transform: translateY(-9px);
+  }
+}
+@keyframes kn-sew {
+  50% {
+    transform: translate(-6px, -8px);
+  }
+}
+@keyframes kn-z {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}

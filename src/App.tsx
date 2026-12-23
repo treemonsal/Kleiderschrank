@@ -37,7 +37,7 @@ import {
 import { CATEGORIES, filterGarments, type Garment } from './model'
 import { keepPhotoIdentity } from './photo-identity'
 import { PairingSuggestions } from './PairingSuggestions'
-import { EmptyIllustration } from './EmptyIllustration'
+import { Knopf } from './Knopf'
 import { DailyOutfit } from './DailyOutfit'
 import { LaundryIcon, useTapMotion } from './motion'
 import { localDay, shiftDay } from './calendar'
@@ -268,7 +268,7 @@ function Wardrobe({
         </div>
       ) : (
         <div className="closet-empty">
-          {!hasFilters && <EmptyIllustration />}
+          <Knopf mood={hasFilters ? 'calm' : 'happy'} size={112} />
           <h2>{hasFilters ? 'Hier liegt gerade nichts.' : 'Noch leer'}</h2>
           {!hasFilters && (
             <button className="button primary" onClick={onAdd}>

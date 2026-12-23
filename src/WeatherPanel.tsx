@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CloudSun, LocateFixed, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { LocateFixed, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { db, updatePreferences } from './db'
 import { localDay } from './calendar'
 import {
@@ -14,6 +14,8 @@ import {
 } from './weather'
 import { useClock } from './useWeather'
 import { ErrorMessage } from './ui'
+import { Knopf } from './Knopf'
+import { gearFor, gearLabel } from './knopf'
 
 export function WeatherPanel({
   onContext,
@@ -60,6 +62,7 @@ export function WeatherPanel({
     availableDays.find((item) => item.day === day) ??
     availableDays.find((item) => item.day === today)
   const fresh = !!cache && weatherFresh(cache.report, now) && !!selectedDay
+  const gear = gearFor(fresh ? selectedDay : undefined)
   useEffect(() => {
     onContext?.(enabled && fresh ? selectedDay : undefined)
   }, [enabled, fresh, selectedDay, onContext])
@@ -224,9 +227,12 @@ export function WeatherPanel({
       {cache && (
         <div className="weather-report" role="status">
           <div className="weather-report-heading">
-            <CloudSun size={25} />
+            <Knopf gear={gear} size={84} />
             <div>
               <strong>{cache.location.name}</strong>
+              {gear.length > 0 && (
+                <p className="weather-gear">Nimm mit: {gearLabel(gear)}</p>
+              )}
               <small>
                 Stand{' '}
                 {new Date(cache.report.fetchedAt).toLocaleString('de-CH', {

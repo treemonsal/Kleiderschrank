@@ -40,7 +40,8 @@ import { useFitText } from './useFitText'
 import { ratingFor } from './personalization'
 import { DailyRefinement } from './DailyRefinement'
 import { OutfitSwap } from './OutfitSwap'
-import { WeatherSymbol } from './WeatherSymbol'
+import { Knopf } from './Knopf'
+import { gearFor, gearLabel } from './knopf'
 import { recentWear } from './wear-history'
 import { OutfitPieces } from './OutfitPieces'
 import { ErrorMessage, Sheet } from './ui'
@@ -161,6 +162,8 @@ export function DailyOutfit({
       : {}),
   }).format(new Date(`${day}T12:00:00`))
   const worn = entry?.status === 'worn' && day <= today
+  const gear = gearFor(isToday && fresh ? forecast : undefined)
+  const hour = new Date(now).getHours()
   const weekday = new Intl.DateTimeFormat('de-CH', { weekday: 'long' }).format(
     new Date(`${day}T12:00:00`),
   )
@@ -251,34 +254,39 @@ export function DailyOutfit({
             className="home-weather"
             onClick={() => setWeatherOpen(true)}
             aria-label="Wetter anzeigen und Ort ändern"
+            aria-describedby="home-weather-now"
           >
             {/* Two lines like the date beside it: a small label over the
                 larger value, so both blocks share their top and baseline. */}
+            <Knopf
+              gear={gear}
+              mood={worn ? 'happy' : hour >= 23 || hour < 5 ? 'sleep' : 'calm'}
+              size={52}
+            />
             {state?.weather && forecast ? (
-              <>
+              <span className="home-weather-text" id="home-weather-now">
                 <small className="home-weather-label">
                   {fresh ? weatherLabel(forecast.code) : 'Stand veraltet'}
                   <span className="sr-only">
                     , {state.weather.location.name}
+                    {gear.length > 0 && `. Nimm mit: ${gearLabel(gear)}`}
                   </span>
                 </small>
                 <span className="home-weather-line">
-                  <WeatherSymbol code={forecast.code} size={20} />
                   <span className="weather-range">
                     {Math.round(forecast.min)}°–{Math.round(forecast.max)}°
                   </span>
                 </span>
-              </>
+              </span>
             ) : (
-              <>
+              <span className="home-weather-text" id="home-weather-now">
                 {state?.weather && (
                   <small className="home-weather-label">Nicht aktuell</small>
                 )}
                 <span className="home-weather-line">
-                  <WeatherSymbol code={forecast?.code} size={20} />
                   <span className="weather-range">Wetter</span>
                 </span>
-              </>
+              </span>
             )}
           </button>
         )}

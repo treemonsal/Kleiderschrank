@@ -5,6 +5,7 @@ import { ViewMemoryProvider } from './view-memory'
 import './styles.css'
 import './journal.css'
 import './theme.css'
+import './knopf.css'
 
 class StorageBoundary extends Component<
   { children: ReactNode },
