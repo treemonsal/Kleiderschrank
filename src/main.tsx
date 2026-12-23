@@ -1,6 +1,7 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { startPhotoQueue } from './photo-queue'
 import { ViewMemoryProvider } from './view-memory'
 import './styles.css'
 import './journal.css'
@@ -56,3 +57,5 @@ createRoot(document.getElementById('root')!).render(
     </StorageBoundary>
   </StrictMode>,
 )
+// Pieces saved while the free AI was still busy: goes on with the open ones.
+startPhotoQueue()

@@ -780,6 +780,37 @@ input[type='range'],
   background: var(--sys-surface);
 }
 
+/* Saving stays in reach however long the form is. */
+.has-sheet-footer {
+  scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+.has-sheet-footer .sheet-content,
+.has-sheet-footer .batch {
+  padding-bottom: 0;
+}
+.has-sheet-footer .sheet-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 12px;
+  padding: 10px 0 calc(14px + env(safe-area-inset-bottom));
+  background: var(--sys-bg);
+}
+.sheet-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sheet-footer-row > .button {
+  flex: 1;
+  min-width: 0;
+}
+.sheet-footer-row > .save-next {
+  width: 50px;
+  height: 50px;
+  background: var(--sys-fill);
+}
+
 /* Toast: a floating HUD of thick material. */
 .toast {
   border: 0;
@@ -1205,6 +1236,23 @@ details.outfit-reasons li {
 .garment-card .garment-frame .laundry-badge {
   left: 8px;
   bottom: 8px;
+}
+/* The free AI is still busy with this piece; it is usable already. */
+.photo-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sys-bg);
+  color: var(--sys-label-2);
+  pointer-events: none;
+}
+.photo-badge.check {
+  color: var(--danger);
 }
 .garment-name > span {
   font-family: var(--sys-font);

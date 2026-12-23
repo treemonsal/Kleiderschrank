@@ -1,7 +1,8 @@
 import { useLongPress } from './useLongPress'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Heart, X } from 'lucide-react'
+import { CircleAlert, Heart, Hourglass, LoaderCircle, X } from 'lucide-react'
 import type { Garment } from './model'
+import type { PhotoState } from './photo-plan'
 import { GarmentSketch } from './GarmentSketch'
 import { swatch } from './swatch'
 import { useSheetMotion } from './useSheetMotion'
@@ -157,13 +158,31 @@ export function GarmentPicture({
   )
 }
 
+const PHOTO_STATES: Record<PhotoState, [string, typeof Heart]> = {
+  working: ['Wird vorbereitet', LoaderCircle],
+  waiting: ['Wird später vorbereitet', Hourglass],
+  check: ['Kategorie prüfen', CircleAlert],
+}
+/** How far the free AI is with a piece; the piece itself is usable already. */
+function PhotoBadge({ state }: { state: PhotoState }) {
+  const [label, Icon] = PHOTO_STATES[state]
+  return (
+    <span className={`photo-badge ${state}`} role="img" aria-label={label}>
+      <Icon size={15} className={state === 'working' ? 'spin' : undefined} />
+    </span>
+  )
+}
+
 export function GarmentCard({
   item,
+  photo,
   worn = 0,
   onOpen,
   onMenu,
 }: {
   item: Garment
+  /** Set while recognition or the cut-out is still open. */
+  photo?: PhotoState
   /** Confirmed wear days, shown as „N× getragen“. */
   worn?: number
   onOpen: () => void
@@ -203,6 +222,7 @@ export function GarmentCard({
           </span>
         </span>
       </button>
+      {photo && <PhotoBadge state={photo} />}
     </article>
   )
 }
@@ -284,6 +304,8 @@ export function Sheet({
       ref={ref}
       aria-labelledby={id}
       onCancel={(e) => {
+        // A cancelled camera or photo picker reports the same event.
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         close()
       }}

@@ -9,6 +9,8 @@ import {
   type PhotoAttributes,
   type PhotoTask,
 } from './cloud-ai'
+import { AIProviderError } from './ai-errors'
+import { PhotoRun, problemsOf } from './photo-run'
 import { ErrorMessage, PhotoImage } from './ui'
 import { AISettings } from './AISettings'
 
@@ -17,12 +19,15 @@ export function PhotoAssistant({
   onAttributes,
   onChoose,
   onBusy,
+  onRun,
   autoStart = false,
 }: {
   photo: Blob
   onAttributes: (value: PhotoAttributes) => void
   onChoose: (value?: Blob) => void
   onBusy: (value: boolean) => void
+  /** The analysis now running; saving the piece may keep it (photo-run.ts). */
+  onRun?: (run: PhotoRun) => void
   /** New photos are analysed and cut out right away when the AI is enabled. */
   autoStart?: boolean
 }) {
@@ -38,7 +43,7 @@ export function PhotoAssistant({
   const section = useRef<HTMLElement>(null)
   const setupPanel = useRef<HTMLDivElement>(null)
   const setupButton = useRef<HTMLButtonElement>(null)
-  const controller = useRef<AbortController | null>(null)
+  const controller = useRef<PhotoRun | null>(null)
   const lastConnection = useRef(connection)
   // Capture the draft at the start of a request; later edits must win.
   const callbacks = useRef({ onAttributes, onChoose })
@@ -83,8 +88,11 @@ export function PhotoAssistant({
       return
     }
     controller.current?.abort()
-    const next = new AbortController()
+    const next = new PhotoRun(
+      task === 'all' ? ['attributes', 'cutout'] : [task],
+    )
     controller.current = next
+    onRun?.(next)
     const apply = callbacks.current.onAttributes
     const timer = setTimeout(() => next.abort('timeout'), 10 * 60 * 1000)
     setStarted(true)
@@ -102,6 +110,7 @@ export function PhotoAssistant({
     // away again, not even when it runs into the time limit.
     const got = { attributes: false, cutout: false }
     const deliver = (part: AIPartial) => {
+      next.push(part)
       if (controller.current !== next || next.signal.aborted) return
       if (part.attributes && !got.attributes) {
         got.attributes = true
@@ -141,9 +150,11 @@ export function PhotoAssistant({
       )
       if (next.signal.aborted) return
       deliver(result)
+      next.fail(next.steps, new AIProviderError('invalid'), result.problems)
       retryMissing()
       setMessage([...done(), ...result.warnings].join(' '))
     } catch (e) {
+      next.fail(next.steps, e, problemsOf(e))
       if (!next.signal.aborted || next.signal.reason === 'timeout')
         retryMissing()
       if (!next.signal.aborted)
@@ -162,6 +173,7 @@ export function PhotoAssistant({
       }
     } finally {
       clearTimeout(timer)
+      next.end()
       if (controller.current === next) {
         controller.current = null
         setStatus('')
@@ -172,7 +184,8 @@ export function PhotoAssistant({
   useEffect(() => {
     if (autoStart && readAIConnection()?.enabled) void start()
     return () => {
-      controller.current?.abort()
+      // A saved piece keeps its running analysis; anything else stops.
+      if (!controller.current?.kept) controller.current?.abort()
       controller.current = null
       onBusy(false)
     }
@@ -248,11 +261,11 @@ export function PhotoAssistant({
                 <LoaderCircle className="spin" size={19} />
                 {status}
               </p>
-              <p className="muted">
-                {connection.mode === 'community'
-                  ? 'Bitte App geöffnet lassen.'
-                  : 'Der Start und die Analyse können mehrere Minuten dauern.'}
-              </p>
+              {connection.mode !== 'community' && (
+                <p className="muted">
+                  Der Start und die Analyse können mehrere Minuten dauern.
+                </p>
+              )}
               <button
                 className="button secondary full"
                 type="button"
