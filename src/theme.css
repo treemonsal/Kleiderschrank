@@ -372,6 +372,12 @@ h4 {
   box-shadow: var(--sys-shadow-float);
   font-size: 0.8rem;
 }
+.app-shell > .error-message {
+  margin: 6px 16px 0;
+}
+.drive-sync > .button + .micro-copy {
+  margin-top: 10px;
+}
 .update-banner {
   color: var(--sys-label);
 }
@@ -669,6 +675,7 @@ input[type='range'],
   height: 18px;
 }
 .install-help {
+  padding: 14px 16px;
   border-radius: var(--sys-radius-card);
   background: var(--sys-surface);
   border: 0;
@@ -2356,6 +2363,21 @@ input[type='range'],
 .journal-view .shopping-card.is-ready {
   box-shadow: none;
 }
+/* Rows of one list share a card: only its outer corners are round. */
+.journal-row,
+.journal-row:first-of-type,
+.journal-row:last-of-type {
+  border-radius: 0;
+  box-shadow: none;
+}
+.journal-row:first-of-type {
+  border-top-left-radius: var(--r-card);
+  border-top-right-radius: var(--r-card);
+}
+.journal-row:last-of-type {
+  border-bottom-left-radius: var(--r-card);
+  border-bottom-right-radius: var(--r-card);
+}
 .garment-card .garment-picture,
 .detail-photo,
 .detail-pair .garment-picture,
@@ -2447,9 +2469,10 @@ dialog .card {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* Inside the tile: the day's viewport clips whatever sticks out. */
 .figure-tile.is-new {
   outline: 1.5px solid var(--sys-tint);
-  outline-offset: 2px;
+  outline-offset: -1px;
   border-radius: calc(var(--r-tile) + 2px);
 }
 .laundry-badge {
