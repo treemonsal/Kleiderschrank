@@ -223,10 +223,37 @@ test('Zuerst benennen, dann fotografieren: der eigene Name bleibt', async ({
   await expect(dialog.getByLabel('Name')).toHaveValue('Omas Hose')
 })
 
+test('Ein getippter und wieder gelöschter Name lässt der KI den Vortritt', async ({
+  page,
+}) => {
+  const { release } = await slowServices(page)
+  await page.goto('/')
+  await addPhotos(page)
+  const name = page.getByRole('dialog').getByLabel('Name')
+  await name.fill('Omas Hose')
+  await name.fill('')
+  release()
+  await expect(name).toHaveValue('Dunkle Jeans')
+})
+
 test('Mehr als 30 Fotos: der Rest wird genannt, und nach dem Überspringen geht keines mehr zur KI', async ({
   page,
 }) => {
   const { release, calls } = await slowServices(page)
+  // The sixth photo takes its time, so the ones after it are not ready yet.
+  let decode!: () => void
+  const decoded = new Promise<void>((resolve) => (decode = resolve))
+  await page.route('**/slow-photo.png', async (route) => {
+    await decoded
+    await route.fulfill({ path: 'public/icon-192.png' })
+  })
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL)
+    URL.createObjectURL = (source) =>
+      source instanceof File && source.name === '5.png'
+        ? `${location.origin}/slow-photo.png`
+        : create(source)
+  })
   await page.goto('/')
   await addPhotos(page, 33)
   const dialog = page.getByRole('dialog')
@@ -235,9 +262,9 @@ test('Mehr als 30 Fotos: der Rest wird genannt, und nach dem Überspringen geht 
       'Auf einmal gehen 30 Fotos. Die übrigen 3 fügst du danach hinzu.',
     ),
   ).toBeVisible()
-  // The later photos are still being prepared at this point.
+  await expect(dialog.locator('.batch-thumb img')).toHaveCount(5)
   await dialog.getByRole('button', { name: /KI überspringen/ }).click()
-  expect(await dialog.locator('.batch-thumb img').count()).toBeLessThan(30)
+  decode()
   await expect(dialog.locator('.batch-item.done')).toHaveCount(30)
   release()
   await page.waitForTimeout(500)

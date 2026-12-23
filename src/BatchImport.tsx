@@ -13,11 +13,11 @@ import { CATEGORIES, type Category, type GarmentDraft } from './model'
 import { preparePhoto } from './photos'
 import { openAfterRun } from './photo-jobs'
 import {
-  AUTO_FIELDS,
   BLANK_DRAFT,
   defaultName,
   foundFor,
   isAutoField,
+  openFields,
   type AutoField,
   type PhotoStep,
 } from './photo-plan'
@@ -105,7 +105,8 @@ export function BatchImport({
     patch(key, (entry) => ({
       draft: {
         ...entry.draft,
-        ...(part.attributes && foundFor(part.attributes, entry.touched)),
+        ...(part.attributes &&
+          foundFor(part.attributes, openFields(entry.draft, entry.touched))),
         ...(part.cutout && { cutout: part.cutout }),
       },
       pending: entry.pending.filter((step) => !part[step]),
@@ -185,10 +186,7 @@ export function BatchImport({
         const ids = await addGarments(
           ready.map(({ draft, pending, touched }) => ({
             draft: { ...draft, name: draft.name.trim() || defaultName(draft) },
-            plan: {
-              steps: pending,
-              open: AUTO_FIELDS.filter((field) => !touched.has(field)),
-            },
+            plan: { steps: pending, open: openFields(draft, touched) },
           })),
         )
         kept.forEach((run, index) => {

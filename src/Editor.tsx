@@ -22,11 +22,11 @@ import { haptic } from './haptics'
 import { adoptPhotoRun, holdPhotoJob, resumePhotoJobs } from './photo-queue'
 import { openAfterRun } from './photo-jobs'
 import {
-  AUTO_FIELDS,
   BLANK_DRAFT,
   defaultName,
   foundFor,
   isAutoField,
+  openFields,
   PHOTO_STEPS,
   type AutoField,
   type PhotoJob,
@@ -44,7 +44,7 @@ import { TOP_LAYERS, TOP_LAYER_LABELS, topLayer } from './layers'
 
 const isEmpty = (value: unknown) =>
   value === undefined ||
-  value === '' ||
+  (typeof value === 'string' && !value.trim()) ||
   (Array.isArray(value) && value.length === 0)
 
 export function Editor({
@@ -183,12 +183,10 @@ export function Editor({
     if (!steps.length) return undefined
     return {
       steps,
-      open: AUTO_FIELDS.filter((key) => {
-        if (key === 'name' && !draft.name.trim()) return true
-        if (touched.current.has(key)) return false
-        // A piece that was there before keeps every detail it already has.
-        return !item || isEmpty(draft[key]) || (!!job && key in job.open)
-      }),
+      // A piece that was there before keeps every detail it already has.
+      open: openFields(draft, touched.current).filter(
+        (key) => !item || isEmpty(draft[key]) || (!!job && key in job.open),
+      ),
       colorFromCutout: same?.colorFromCutout,
     }
   }
@@ -362,7 +360,7 @@ export function Editor({
                 // What was entered here stays, also from before the photo.
                 setDraft((current) => ({
                   ...current,
-                  ...foundFor(values, touched.current),
+                  ...foundFor(values, openFields(current, touched.current)),
                 }))
                 setRecognized(true)
                 setDirty(true)

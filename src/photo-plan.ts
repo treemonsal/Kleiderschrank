@@ -32,15 +32,24 @@ export const BLANK_DRAFT: GarmentDraft = {
   notes: '',
   favorite: false,
 }
-/** What recognition found, without the details entered by hand. */
+/**
+ * Details nobody has entered yet. A piece always needs a name, so a name that
+ * was typed and removed again counts as open, too.
+ */
+export const openFields = (
+  draft: Pick<GarmentDraft, 'name'>,
+  touched: ReadonlySet<AutoField>,
+): AutoField[] =>
+  AUTO_FIELDS.filter(
+    (key) => !touched.has(key) || (key === 'name' && !draft.name.trim()),
+  )
+/** What recognition found for the details that are still open. */
 export const foundFor = (
   found: PhotoAttributes,
-  touched: ReadonlySet<AutoField>,
+  open: readonly AutoField[],
 ): Partial<PhotoAttributes> =>
   Object.fromEntries(
-    AUTO_FIELDS.flatMap((key) =>
-      key in found && !touched.has(key) ? [[key, found[key]]] : [],
-    ),
+    open.flatMap((key) => (key in found ? [[key, found[key]]] : [])),
   )
 
 /** What the free AI may still add to a piece that is already saved. */
