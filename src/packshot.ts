@@ -6,18 +6,22 @@
  */
 import type { PhotoPixels } from './photo-color'
 
-/** Up to this distance a pixel counts as the plain background itself. */
-const FLAT = 8
+/** Up to this distance a pixel is the plain background itself. */
+const FLAT = 3
+/** Compression makes the background uneven up to here, mostly at the piece. */
+const UNEVEN = 8
+/** Below this distance most of the piece is nearly as light as the background. */
+const PALE = 60
 /** A shadow gets darker by no more than this from pixel to pixel. */
 const SOFT_STEP = 12
 type Colour = readonly [number, number, number]
 
-/** The one light, neutral colour around the picture, if there is one. */
+/** The one light, neutral colour around the picture, and how even it is. */
 function plainBackground({
   data,
   width,
   height,
-}: PhotoPixels): Colour | undefined {
+}: PhotoPixels): { plain: Colour; flat: number } | undefined {
   const channels: number[][] = [[], [], []]
   const read = (x: number, y: number) => {
     for (let c = 0; c < 3; c++) channels[c].push(data[(y * width + x) * 4 + c])
@@ -35,16 +39,22 @@ function plainBackground({
   )
   if (Math.min(r, g, b) < 200 || Math.max(r, g, b) - Math.min(r, g, b) > 10)
     return undefined
-  // The piece may touch the edge, but most of the edge must be plain.
-  const plain = channels[0].filter(
-    (value, i) =>
+  const off = channels[0]
+    .map((value, i) =>
       Math.max(
         Math.abs(value - r),
         Math.abs(channels[1][i] - g),
         Math.abs(channels[2][i] - b),
-      ) <= 4,
-  ).length
-  return plain >= channels[0].length * 0.75 ? [r, g, b] : undefined
+      ),
+    )
+    .sort((p, q) => p - q)
+  // The piece may touch the edge, but most of the edge must be plain.
+  const noise = off[Math.floor(off.length * 0.75)]
+  if (noise > 4) return undefined
+  return {
+    plain: [r, g, b],
+    flat: Math.min(UNEVEN, Math.max(FLAT, noise * 3)),
+  }
 }
 
 /** Marks everything within `limit` that is connected to a seed, and lists it. */
@@ -75,16 +85,17 @@ function flood(
 }
 
 /**
- * Lets the shadow around the piece go too. It fades in soft steps and stays a
- * narrow seam: if the search runs deep into the piece it follows a silver
- * buckle or a pale print instead, and then the shadow stays.
+ * Grows the background into its soft surroundings: noise and the shadow around
+ * the piece. Both are a narrow seam. If the search runs deeper than allowed it
+ * follows a white sleeve, a silver buckle or a pale print, and nothing grows.
  */
-function withoutShadow(
+function grow(
   background: Uint8Array,
   distance: Uint8Array,
   width: number,
   height: number,
   limit: number,
+  deepest = Math.max(width, height) * 0.05,
 ): Uint8Array {
   const mark = background.slice()
   const perStep: number[] = []
@@ -115,7 +126,7 @@ function withoutShadow(
   const found = perStep.reduce((sum, count) => sum + count, 0)
   let depth = 0
   for (let seen = 0; seen < found * 0.95; depth++) seen += perStep[depth]
-  return depth <= Math.max(width, height) * 0.05 ? mark : background
+  return depth <= deepest ? mark : background
 }
 
 function* border(width: number, height: number) {
@@ -158,8 +169,9 @@ export function cutPackshot(
   photo: PhotoPixels,
 ): (PhotoPixels & { data: Uint8ClampedArray<ArrayBuffer> }) | undefined {
   const { data, width, height } = photo
-  const plain = plainBackground(photo)
-  if (!plain) return undefined
+  const ground = plainBackground(photo)
+  if (!ground) return undefined
+  const { plain, flat } = ground
   const total = width * height
   const distance = new Uint8Array(total)
   for (let i = 0; i < total; i++)
@@ -169,16 +181,25 @@ export function cutPackshot(
       Math.abs(data[i * 4 + 2] - plain[2]),
     )
   const tight = new Uint8Array(total)
-  flood(distance, width, height, FLAT, border(width, height), tight)
-  // The stronger the piece stands out, the more shadow may go. A white shirt
-  // on white keeps the tight limit.
+  flood(distance, width, height, flat, border(width, height), tight)
   const contrasts = Array.from(distance.filter((_, i) => !tight[i])).sort(
     (p, q) => p - q,
   )
   if (!contrasts.length) return undefined
   const contrast = contrasts[contrasts.length >> 1]
-  const background = withoutShadow(
+  const pale = contrast < PALE
+  // A dark piece cannot be mistaken for noise, so gaps may be deep there.
+  const even = grow(
     tight,
+    distance,
+    width,
+    height,
+    UNEVEN,
+    pale ? undefined : Infinity,
+  )
+  // The stronger the piece stands out, the more shadow may go.
+  const background = grow(
+    even,
     distance,
     width,
     height,
@@ -187,7 +208,43 @@ export function cutPackshot(
   if (!keepLargeParts(background, width, height)) return undefined
   const piece = total - background.reduce((sum, value) => sum + value, 0)
   if (piece < total * 0.04 || piece > total * 0.9) return undefined
+  if (pale && !clearRim(background, distance, width, height)) return undefined
   return { width, height, data: softRim(photo, background, plain) }
+}
+
+/**
+ * An overexposed white piece melts into the background, and the cut then runs
+ * across it. There is no edge in the photo there, so the rim tells.
+ */
+function clearRim(
+  background: Uint8Array,
+  distance: Uint8Array,
+  width: number,
+  height: number,
+): boolean {
+  let rim = 0
+  let vague = 0
+  for (let y = 3; y < height - 3; y++)
+    for (let x = 3; x < width - 3; x++) {
+      const i = y * width + x
+      if (
+        background[i] ||
+        !(
+          background[i - 1] ||
+          background[i + 1] ||
+          background[i - width] ||
+          background[i + width]
+        )
+      )
+        continue
+      rim++
+      let strongest = 0
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          strongest = Math.max(strongest, distance[i + dy * width + dx])
+      if (strongest < 12) vague++
+    }
+  return vague < rim * 0.1
 }
 
 /**

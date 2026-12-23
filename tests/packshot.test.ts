@@ -69,6 +69,43 @@ describe('Produktfotos ohne KI freistellen', () => {
     expect(at(cut, 80, 100)[3]).toBe(255)
   })
 
+  it('frisst ein fast weisses Stück auf Weiss nicht an', () => {
+    // A bright sleeve (5 from white) inside a clear outline, open at one side.
+    const cut = cutPackshot(
+      picture((x, y) => {
+        if (!inside(x, y)) return WHITE
+        if (x >= 70 && y >= 90 && y < 110) return [250, 250, 250]
+        return [232, 232, 232]
+      }),
+    )
+    expect(at(cut, 100, 100)[3]).toBe(255)
+  })
+
+  it('lässt ein überbelichtetes Stück lieber, wie es ist', () => {
+    // From grey to pure white: half of the piece has no edge any more.
+    expect(
+      cutPackshot(
+        picture((x, y) => {
+          if (!inside(x, y)) return WHITE
+          const white = Math.min(255, 235 + (x - 60) / 2)
+          return [white, white, white]
+        }),
+      ),
+    ).toBeUndefined()
+  })
+
+  it('entfernt Rauschen auch in einer tiefen Lücke eines dunklen Stücks', () => {
+    // The gap between sleeve and body, a little darker than the background.
+    const cut = cutPackshot(
+      picture((x, y) => {
+        if (!inside(x, y)) return WHITE
+        return x >= 90 && x < 96 && y >= 60 ? [249, 249, 249] : [40, 60, 110]
+      }),
+    )
+    expect(at(cut, 93, 80)[3]).toBe(0)
+    expect(at(cut, 80, 80)[3]).toBe(255)
+  })
+
   it('behält beide Schuhe eines Paars', () => {
     const cut = cutPackshot(
       picture((x, y) =>
