@@ -33,8 +33,17 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
+}
+/* Same line box for date and temperature, so both blocks line up in any font. */
+.journal-day-head .journal-date .home-date,
+.journal-day-head .home-weather-line,
+.journal-day-head .weather-range {
+  line-height: 1.7rem;
+}
+.journal-day-head .home-weather-line {
+  height: 1.7rem;
 }
 .closet-empty > .knopf,
 .fatal-error > .knopf {
