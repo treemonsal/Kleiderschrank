@@ -166,6 +166,7 @@ export function weatherScore(item: Piece, needs: DayNeeds | undefined): number {
     if (warmth) score += 0.9 - 1.7 * Math.abs(warmth - target)
     else if (mean <= 5 && item.seasons.length)
       score += item.seasons.includes('Winter') ? 0.6 : -1.4
+    else if (mean <= 3 && /trench/i.test(item.name)) score -= 1.5
     // A blazer keeps nobody warm in the cold, whatever is recorded.
     if (mean <= 9 && /blazer|sakko/i.test(item.name)) score -= 1.5
     if (wet)
@@ -183,6 +184,7 @@ export function weatherScore(item: Piece, needs: DayNeeds | undefined): number {
     if (wet || mean <= 3) {
       if (boots || RAINPROOF.test(item.name)) score += 1.8
       else if (DELICATE.test(item.name)) score -= 1.5
+      else if (wet && /leder|loafer|mokassin/i.test(item.name)) score -= 0.8
       else if (item.color === 'Weiss' || item.color === 'Beige') score -= 0.8
     }
     if (boots && mean >= 18) score -= 1.2
@@ -243,7 +245,7 @@ export function layerScore(items: Piece[], needs: DayNeeds | undefined) {
           (item.category === 'Oberteile' || item.category === 'Kleider') &&
           (knownWarmth(item) ?? 0) >= 2,
       )
-    return warm ? 0.5 : -2
+    return warm ? 0.5 : mean < 4 ? -3 : -2
   }
   if (!pullover) return 0
   return mean < 14 ? 0.3 : -0.5

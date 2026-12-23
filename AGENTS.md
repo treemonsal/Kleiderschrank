@@ -25,6 +25,8 @@
 
 ## Umsetzung
 
+- Seit 22.12.2026 (ausdrücklicher Wunsch nach besseren Vorschlägen): Abwechslung ohne Journal über feste Tagesgruppen (src/rotation.ts), bestätigte Tragetage zählen zusätzlich; Schuhe und Jacken dürfen sich wiederholen. Wetter für alle Teile in src/weather-fit.ts: Eine erfasste Wärme gewinnt, sonst gelten eindeutige Wörter im Namen („Winterjacke“, „Sandalen“) als erfasste Angabe; alles andere bleibt neutral. Höchstens drei Farbfamilien neben Schwarz, Weiss, Grau, Beige und Braun. Getauschte Stücke lernen mit (`swaps` in den Präferenzen, höchstens 60, optional in Sicherungsformat 8, beim Abgleich vereint). Begründung höchstens vier kurze Sätze (src/look-reasons.ts). Ein Vorschlag bleibt bei 100 Stücken unter 50 ms; nicht wieder alle Kombinationen voll bewerten.
+
 - Seit 16.11.2026 ausdrücklich wieder erlaubt: Auf GitHub `treemonsal/Kleiderschrank` pushen und GitHub-Werkzeuge benutzen (ersetzt das Verbot vom 10.11.2026). GitLab bleibt die Hauptquelle: Änderungen über die GitLab-API sichern und zusätzlich auf GitHub pushen, damit beide gleich sind. Die App wird weiterhin nur über Cloudflare veröffentlicht.
 
 - Seit 0.48.0 (12.11.2026, ausdrücklicher Wunsch): Bis zu drei Accessoires pro Outfit (src/accessories.ts: `accessoryKind` aus dem Namen, Uhr vor Ring/Armband geprüft; Ringe und Armbänder höchstens zwei, jede andere Art einmal; `accessoriesFit` in `isCompleteOutfit`, Outfits höchstens acht Stücke in DB und Sicherung). Generator bewertet Sets aus den sechs besten Accessoires, kleiner Bonus je weiteres Stück. Mehrere Accessoires stehen als kleine Reihe `.figure-accessories` unter der Tafel. Selber zusammenstellen bleibt bei einem Accessoire.

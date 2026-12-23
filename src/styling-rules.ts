@@ -140,7 +140,9 @@ export function outfitTone(
   items: (Pick<Garment, 'styles' | 'category' | 'color'> & {
     name?: string
   })[],
+  occasion?: Occasion,
 ): { score: number; note?: string } {
+  const relaxed = occasion === 'Freizeit' || occasion === 'Alltag'
   const shoe = items.find((item) => item.category === 'Schuhe')
   const below = items.find(
     (item) => item.category === 'Hosen' || item.category === 'Kleider',
@@ -161,7 +163,8 @@ export function outfitTone(
   const top = above.find((item) => MID_TOP.test(item.name ?? '')) ?? above[0]
   const c = top && formality(top)
   if (b !== undefined && c !== undefined && Math.abs(b - c) >= 2.5) {
-    score -= 2
+    // Everyday looks know no dress code: a hint, not a ban.
+    score -= relaxed ? 0.8 : 2
     note ??= `${top.name ?? 'Das Oberteil'} und ${below.name ?? 'die Hose'} liegen im Stil weit auseinander.`
   }
   if (BOOTS.test(shoe.name ?? '') && SHORTS.test(below.name ?? '')) score -= 1.5

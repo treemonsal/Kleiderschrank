@@ -5,6 +5,7 @@ import { Heart, Trash2 } from 'lucide-react'
 import type { Garment } from './model'
 import { db, saveOutfit, storageError, updateOutfit } from './db'
 import { generateOutfits, missingOutfitMessage } from './generator'
+import { dayIndex } from './rotation'
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_OUTFIT_OPTIONS,
@@ -190,7 +191,7 @@ export function OutfitView({
     'outfits.occasion',
     'Alltag',
   )
-  // Each press shows the next candidate of a fresh shuffle.
+  // Each press moves the rotation on, so other pieces get their turn.
   const [seed, setSeed] = useViewState<number | null>('outfits.seed', null)
   const [editing, setEditing] = useState<SavedOutfit | null>(null)
   const [busy, setBusy] = useState(false)
@@ -213,7 +214,10 @@ export function OutfitView({
             seed,
             weather,
             wornCounts(state.calendar, state.outfits),
-            recentWear(state.calendar, state.outfits, today),
+            {
+              ...recentWear(state.calendar, state.outfits, today),
+              turn: seed,
+            },
           )[0]
         : undefined,
     // options is derived from occasion and the saved preferences.
@@ -308,7 +312,7 @@ export function OutfitView({
                 className="button primary full"
                 disabled={busy}
                 onClick={() => {
-                  setSeed(crypto.getRandomValues(new Uint32Array(1))[0])
+                  setSeed((seed ?? dayIndex(today)) + 1)
                   setError('')
                 }}
               >

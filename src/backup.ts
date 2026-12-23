@@ -21,6 +21,7 @@ import { parsePhotoRef } from './sync-model'
 import { db } from './db'
 import { isDay, MAX_CALENDAR_ENTRIES, type CalendarEntry } from './calendar'
 import { isWarmth } from './warmth'
+import { mergeSwaps, parseSwaps } from './swap-history'
 import { isTopLayer } from './layers'
 import { parseSavedWeather, type WeatherState } from './weather'
 import {
@@ -63,6 +64,11 @@ const invalid = () =>
   new Error(
     'Die Datei ist keine gültige MyStyle-Sicherung (Version 1 bis 8). Es wurde nichts verändert.',
   )
+function swapNotes(value: unknown) {
+  const notes = parseSwaps(value)
+  if (!notes) throw invalid()
+  return notes
+}
 export async function readBackupData(database = db): Promise<BackupData> {
   return database.transaction('r', database.tables, async () => ({
     garments: await database.garments.toArray(),
@@ -518,6 +524,7 @@ export function parseFullBackup(
       ...(item.backupReminder === undefined
         ? {}
         : { backupReminder: parseReminder(item.backupReminder) }),
+      ...(item.swaps === undefined ? {} : { swaps: swapNotes(item.swaps) }),
     }
   }
   if (
@@ -719,21 +726,29 @@ export async function importFullBackup(
               (localShopping.updatedAt ?? current!.updatedAt)
             ? incomingShopping
             : localShopping
+      // Exchanged pieces from both devices count; the union has to travel on.
+      const swaps = mergeSwaps(
+        base.swaps,
+        (base === incoming ? current : incoming)?.swaps,
+      )
+      const joined = swaps !== base.swaps
       const combined = interview !== base.styleInterview
       if (
         base !== current ||
         reminder !== currentReminder ||
         interview !== localInterview ||
-        shopping !== localShopping
+        shopping !== localShopping ||
+        joined
       )
         await database.preferences.put({
           ...base,
           backupReminder: reminder,
           styleInterview: interview,
           shopping,
-          ...(combined
+          ...(joined ? { swaps } : {}),
+          ...(combined || joined
             ? {
-                dailySelection: undefined,
+                ...(combined ? { dailySelection: undefined } : {}),
                 updatedAt: new Date(
                   Math.max(Date.now(), Date.parse(base.updatedAt) + 1),
                 ).toISOString(),

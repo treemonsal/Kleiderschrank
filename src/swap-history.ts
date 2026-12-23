@@ -53,18 +53,24 @@ export function swapScores(
   return scores
 }
 
-/** Both devices keep their swaps: the union, newest last. */
+/** Both devices keep their swaps: the union; `a` itself if `b` adds nothing. */
 export function mergeSwaps(
   a: SwapNote[] | undefined,
   b: SwapNote[] | undefined,
 ): SwapNote[] | undefined {
-  if (!a?.length || !b?.length) return a?.length ? a : b
-  const all = new Map(
-    [...a, ...b].map((note) => [`${note.day}|${note.out}|${note.in}`, note]),
-  )
-  return [...all.values()]
-    .sort((x, y) => x.day.localeCompare(y.day))
+  if (!b?.length) return a
+  const key = (note: SwapNote) => `${note.day}|${note.out}|${note.in}`
+  const known = new Set(a?.map(key))
+  const merged = [
+    ...new Map([...(a ?? []), ...b].map((note) => [key(note), note])).entries(),
+  ]
+    // The same order on every device, so that repeated syncing settles.
+    .sort(([x], [y]) => (x < y ? -1 : 1))
     .slice(-MAX_SWAPS)
+  // Nothing new: the same list, so nobody has to save or upload.
+  return merged.every(([id]) => known.has(id))
+    ? a
+    : merged.map(([, note]) => note)
 }
 
 /** Reads swaps from a backup; undefined when the value is malformed. */

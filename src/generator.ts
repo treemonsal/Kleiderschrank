@@ -200,8 +200,20 @@ export function generateOutfits(
     ? jacketNeed(needs)
     : { must: false, wanted: false, benefit: 0 }
 
+  const strict = options.occasion === 'Büro' || options.occasion === 'Abend'
   const isBase = (item: Garment) => topLayer(item) === 'base'
   const isPullover = (item: Garment) => topLayer(item) === 'mid'
+  // Office and evening are strict, but a hoodie that is the only warm layer
+  // still beats freezing.
+  const smartPullover = eligible.some(
+    (item) => isPullover(item) && !occasionItemScore(item, options.occasion),
+  )
+  const occasionScore = (item: Garment) => {
+    const value = occasionItemScore(item, options.occasion)
+    // A plain T-shirt or jeans may take its turn, a hoodie rather not.
+    const clear = strict && value < -1.3
+    return value * (clear && (smartPullover || !isPullover(item)) ? 1.4 : 0.8)
+  }
   /** On mild days a single pullover may pause, in the cold it may not. */
   const pulloverOptional = !needs || needs.mean >= 10
   const turns = new Map<string, Turn>()
@@ -277,7 +289,9 @@ export function generateOutfits(
   function dayScore(item: Garment): number {
     const cached = dayCache.get(item.id)
     if (cached !== undefined) return cached
-    const weight = PAUSE_WEIGHT[item.category]
+    // Dry feet matter more than a change of shoes.
+    const weight =
+      needs?.wet && item.category === 'Schuhe' ? 0 : PAUSE_WEIGHT[item.category]
     const turn = turns.get(item.id)
     const age = history?.pieces.get(item.id)
     const pause = Math.max(
@@ -296,7 +310,7 @@ export function generateOutfits(
             : 0
     const value =
       weatherScore(item, needs) +
-      occasionItemScore(item, options.occasion) * 0.8 -
+      occasionScore(item) -
       (hasAlternative(item) ? pause * weight * change : 0) +
       Math.max(turn?.due ?? 0, forgotten) * (weight === 1 ? 1 : 0.3) * change +
       (item.favorite && weight === 1 ? 0.8 : 0) +
@@ -384,7 +398,7 @@ export function generateOutfits(
     score += personal.lookScore(selected)
     score += occasionLookScore(selected, options.occasion).score
     score += patternHarmony(selected).score
-    score += outfitTone(selected).score
+    score += outfitTone(selected, options.occasion).score
     score += layerScore(selected, needs)
     if (history?.together)
       score += wornTogetherScore(selected, history.together)

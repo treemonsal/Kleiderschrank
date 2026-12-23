@@ -1,9 +1,16 @@
 import { db } from './db'
 import { topLayer } from './layers'
-import { tooCasualFor } from './styling-rules'
+import {
+  occasionItemScore,
+  outfitTone,
+  patternHarmony,
+  tooCasualFor,
+} from './styling-rules'
+import { dayNeeds, weatherScore } from './weather-fit'
+import { recordSwap } from './swap-history'
 import { createCompatibilityScorer } from './outfit-compatibility'
 import { localDay } from './calendar'
-import { eligibleGarments } from './generator'
+import { comfortOffset, eligibleGarments } from './generator'
 import {
   DEFAULT_PREFERENCES,
   isCompleteOutfit,
@@ -43,8 +50,32 @@ export function replacementChoices(
   const rejected = new Set(
     feedback
       .filter((item) => item.verdict === 'rejected')
-      .map((item) => item.id),
+      // Ratings are stored per occasion; only the pieces matter here.
+      .map((item) => outfitKey(item.garmentIds)),
   )
+  const needs = dayNeeds(
+    weather,
+    options.season === 'Alle' ? undefined : options.season,
+    comfortOffset(preferences.comfort),
+  )
+  const score = (item: Garment) => {
+    const look = [...remaining, item]
+    return (
+      compatibility(look).score +
+      personal.itemScore(item) +
+      personal.lookScore(look) +
+      weatherScore(item, needs) +
+      occasionItemScore(item, options.occasion) +
+      outfitTone(look, options.occasion).score +
+      patternHarmony(look).score +
+      (item.favorite ? 2 : 0) +
+      (preferences.colors.includes(item.color) ? 2 : 0) +
+      (options.style !== 'Alle' && item.styles.includes(options.style)
+        ? 2
+        : 0) -
+      recentPiecePenalty(item.id, history)
+    )
+  }
   const all = eligibleGarments(items, options, weather)
   // Office and evening: no football jersey while something smarter exists.
   const dressed = all.filter(
@@ -73,23 +104,14 @@ export function replacementChoices(
           outfitKey(ids.map((id) => (id === targetId ? item.id : id))),
         ),
     )
-    .sort((a, b) => {
-      const score = (item: Garment) =>
-        compatibility([...remaining, item]).score +
-        personal.itemScore(item) +
-        personal.lookScore([...remaining, item]) +
-        (item.favorite ? 2 : 0) +
-        (preferences.colors.includes(item.color) ? 2 : 0) +
-        (options.style !== 'Alle' && item.styles.includes(options.style)
-          ? 2
-          : 0) -
-        recentPiecePenalty(item.id, history)
-      return (
-        score(b) - score(a) ||
-        a.name.localeCompare(b.name, 'de') ||
-        a.id.localeCompare(b.id)
-      )
-    })
+    .map((item) => ({ item, score: score(item) }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.item.name.localeCompare(b.item.name, 'de') ||
+        a.item.id.localeCompare(b.item.id),
+    )
+    .map((entry) => entry.item)
 }
 export async function swapDailyPiece(
   input: {
@@ -190,6 +212,12 @@ export async function swapDailyPiece(
       const updatedAt = new Date(
         Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
       ).toISOString()
+      // The next suggestions learn from what was exchanged.
+      const swaps = recordSwap(preferences.swaps, {
+        day: input.day,
+        out: input.targetId,
+        in: input.replacementId,
+      })
       if (entry) {
         const outfitId = await saveOutfit(ids, input.options, database)
         await saveCalendarEntry(
@@ -199,12 +227,14 @@ export async function swapDailyPiece(
         )
         await database.preferences.put({
           ...preferences,
+          swaps,
           dailySelection: undefined,
           updatedAt,
         })
       } else
         await database.preferences.put({
           ...preferences,
+          swaps,
           dailySelection: {
             day: input.day,
             garmentIds: ids,
