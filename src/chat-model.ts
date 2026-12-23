@@ -36,6 +36,22 @@ export interface ChatSession {
   updatedAt: string
   messages: ChatMessage[]
 }
+/** Drops suggestions whose pieces are gone; the conversation itself stays. */
+export function withoutLostLooks(
+  chat: ChatSession,
+  garmentIds: Set<string>,
+): ChatSession {
+  const lost = (message: ChatMessage) =>
+    !!message.look && !message.look.garmentIds.every((id) => garmentIds.has(id))
+  return chat.messages.some(lost)
+    ? {
+        ...chat,
+        messages: chat.messages.map((message) =>
+          lost(message) ? { ...message, look: undefined } : message,
+        ),
+      }
+    : chat
+}
 export interface ChatData {
   garments: Garment[]
   preferences: Preferences

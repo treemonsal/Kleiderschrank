@@ -5,7 +5,7 @@ import { parseStyleProfile } from './personalization'
 import { cleanSecondaryColors, COLORS, STYLES } from './model'
 import type { Garment, GarmentDraft } from './model'
 import { lookTitle } from './swatch'
-import type { SyncBase } from './sync-model'
+import type { SyncBase, SyncClock } from './sync-model'
 import {
   createPhotoJob,
   isUnsorted,
@@ -40,6 +40,10 @@ export interface SyncState {
   id: string
   base: SyncBase
   lastSyncedAt: string
+  /** This device's name in the clocks of the Drive copy. */
+  device?: string
+  /** Clock of the Drive copy that `base` describes. */
+  clock?: SyncClock
 }
 
 export class WardrobeDatabase extends Dexie {

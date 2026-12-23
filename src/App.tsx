@@ -967,24 +967,29 @@ export default function App() {
     // Journal and settings slide in from the right and back out, like an
     // iOS navigation stack; the tabs themselves switch at once, as on iOS.
     const pushed = (v: View) => v === 'journal' || v === 'settings'
-    const direction =
-      view === 'wardrobe' && pushed(next)
-        ? 'push'
-        : pushed(view) && next === 'wardrobe'
-          ? 'pop'
-          : null
+    const slides =
+      (view === 'wardrobe' && pushed(next)) ||
+      (pushed(view) && next === 'wardrobe')
     const transition = (
       document as Document & {
         startViewTransition?: (update: () => void) => unknown
       }
     ).startViewTransition
     if (
-      !direction ||
+      !slides ||
       !transition ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return go()
-    document.documentElement.dataset.nav = direction
+    // The page slides between header and tab bar, never over them.
+    const { style } = document.documentElement
+    const edge = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect()
+    style.setProperty('--page-top', `${edge('.app-header')?.bottom ?? 0}px`)
+    style.setProperty(
+      '--page-bottom',
+      `${innerHeight - (edge('.bottom-nav')?.top ?? innerHeight)}px`,
+    )
     transition.call(document, go)
   }
   // Swipe from the left edge goes back from journal and settings.
@@ -1119,7 +1124,7 @@ export default function App() {
           </button>
         </div>
       )}
-      <main id="main-content" key={view} tabIndex={-1}>
+      <main id="main-content" key={view} data-view={view} tabIndex={-1}>
         {wardrobe?.failed ? (
           <section
             className="storage-failure"

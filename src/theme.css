@@ -372,6 +372,12 @@ h4 {
   box-shadow: var(--sys-shadow-float);
   font-size: 0.8rem;
 }
+.app-shell > .error-message {
+  margin: 6px 16px 0;
+}
+.drive-sync > .button + .micro-copy {
+  margin-top: 10px;
+}
 .update-banner {
   color: var(--sys-label);
 }
@@ -669,6 +675,7 @@ input[type='range'],
   height: 18px;
 }
 .install-help {
+  padding: 14px 16px;
   border-radius: var(--sys-radius-card);
   background: var(--sys-surface);
   border: 0;
@@ -2404,6 +2411,21 @@ input[type='range'],
 .journal-view .shopping-card.is-ready {
   box-shadow: none;
 }
+/* Rows of one list share a card: only its outer corners are round. */
+.journal-row,
+.journal-row:first-of-type,
+.journal-row:last-of-type {
+  border-radius: 0;
+  box-shadow: none;
+}
+.journal-row:first-of-type {
+  border-top-left-radius: var(--r-card);
+  border-top-right-radius: var(--r-card);
+}
+.journal-row:last-of-type {
+  border-bottom-left-radius: var(--r-card);
+  border-bottom-right-radius: var(--r-card);
+}
 .garment-card .garment-picture,
 .detail-photo,
 .detail-pair .garment-picture,
@@ -2495,9 +2517,10 @@ dialog .card {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* Inside the tile: the day's viewport clips whatever sticks out. */
 .figure-tile.is-new {
   outline: 1.5px solid var(--sys-tint);
-  outline-offset: 2px;
+  outline-offset: -1px;
   border-radius: calc(var(--r-tile) + 2px);
 }
 .laundry-badge {
@@ -3368,29 +3391,45 @@ img,
   font-size: 1.05rem;
   font-weight: 600;
 }
-/* Push and pop: the page slides; header and tab bar stay where they are. */
-main#main-content {
-  view-transition-name: page;
+/* Push and pop: only the page slides. Header and tab bar are not captured,
+   so nothing covers them and taps there work at once. Two names keep each
+   page at its own scroll position; the upper page is opaque. */
+:root {
+  view-transition-name: none;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
+main[data-view='wardrobe'] {
+  view-transition-name: page-below;
 }
-::view-transition-old(page),
-::view-transition-new(page) {
+main[data-view='journal'],
+main[data-view='settings'] {
+  view-transition-name: page-above;
+}
+::view-transition {
+  pointer-events: none;
+  clip-path: inset(var(--page-top, 0) 0 var(--page-bottom, 0) 0);
+}
+::view-transition-group(page-above) {
+  z-index: 1;
+}
+::view-transition-old(page-above),
+::view-transition-new(page-above) {
+  background: var(--c-ground);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
   animation-duration: 320ms;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
-html[data-nav='push']::view-transition-new(page) {
+::view-transition-new(page-above) {
   animation-name: page-in-right;
 }
-html[data-nav='push']::view-transition-old(page) {
+::view-transition-old(page-below) {
   animation-name: page-out-left;
 }
-html[data-nav='pop']::view-transition-new(page) {
+::view-transition-new(page-below) {
   animation-name: page-in-left;
 }
-html[data-nav='pop']::view-transition-old(page) {
+::view-transition-old(page-above) {
   animation-name: page-out-right;
 }
 @keyframes page-in-right {
