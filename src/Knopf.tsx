@@ -8,7 +8,7 @@ import type { WeatherDay } from './weather'
  */
 export type KnopfMood = 'calm' | 'happy' | 'sleep' | 'sad'
 
-const DARK = '#1d0f0b'
+const DARK = '#12201a'
 
 function Eyes({ mood }: { mood: KnopfMood }) {
   if (mood === 'happy' || mood === 'sleep')
@@ -38,7 +38,7 @@ function Eyes({ mood }: { mood: KnopfMood }) {
   )
 }
 
-const hand = (x: number, y: number, fill = '#c9583c') => (
+const hand = (x: number, y: number, fill = '#6f9775') => (
   <ellipse cx={x} cy={y} rx="6" ry="5" fill={fill} />
 )
 
@@ -56,7 +56,7 @@ export function Knopf({
   const has = (item: Gear) => gear.includes(item)
   const hat = has('Mütze') || has('Sonnenhut')
   const glove = has('Handschuhe')
-  const palm = glove ? '#9fc4a3' : '#c9583c'
+  const palm = glove ? '#f3f3f0' : '#6f9775'
   const umbrella = has('Schirm')
   const mouth: Record<KnopfMood, ReactNode> = {
     calm: <path className="kn-line" d="M44.4 66.5q3.6 3.1 7.2 0" />,
@@ -73,8 +73,8 @@ export function Knopf({
       aria-hidden="true"
     >
       <g className="kn-body">
-        <ellipse cx="37" cy="89" rx="7.5" ry="4.2" fill="#c9583c" />
-        <ellipse cx="59" cy="89" rx="7.5" ry="4.2" fill="#c9583c" />
+        <ellipse cx="37" cy="89" rx="7.5" ry="4.2" fill="#6f9775" />
+        <ellipse cx="59" cy="89" rx="7.5" ry="4.2" fill="#6f9775" />
         {!hat && !umbrella && (
           <path
             className="kn-thread"
@@ -82,28 +82,28 @@ export function Knopf({
           />
         )}
         <g className="kn-left">{hand(18.5, 65, palm)}</g>
-        <circle cx="48" cy="60" r="29" fill="#f0805f" />
+        <circle cx="48" cy="60" r="29" fill="#9fc4a3" />
         <path
           d="M77 58A29 29 0 0 1 22 72.5C40 84 70 80 77 58Z"
-          fill="#dd6a49"
+          fill="#84ad8a"
         />
-        <circle cx="48" cy="60" r="21.5" fill="#f79a7c" />
+        <circle cx="48" cy="60" r="21.5" fill="#b5d4b7" />
         <path
           d="M69.5 60A21.5 21.5 0 0 1 28.5 69C42 78 64 75 69.5 60Z"
-          fill="#f0805f"
+          fill="#9fc4a3"
           opacity=".55"
         />
         {!hat && (
           <path
             d="M24.5 51C27.5 44 33 39 39.5 36.8"
             fill="none"
-            stroke="#ffd0bf"
+            stroke="#e0efdf"
             strokeWidth="3.2"
             strokeLinecap="round"
           />
         )}
-        <ellipse cx="33" cy="66.5" rx="3.8" ry="2.5" fill="#ffd0bf" />
-        <ellipse cx="63" cy="66.5" rx="3.8" ry="2.5" fill="#ffd0bf" />
+        <ellipse cx="33" cy="66.5" rx="3.8" ry="2.5" fill="#e0efdf" />
+        <ellipse cx="63" cy="66.5" rx="3.8" ry="2.5" fill="#e0efdf" />
         {has('Sonnenbrille') ? (
           <g>
             <path
@@ -132,15 +132,15 @@ export function Knopf({
             <path
               className="kn-tail"
               d="M62 80l9.5-2.5 3.5 13.5-9 2.5z"
-              fill="#7fa886"
+              fill="#b4b8bd"
             />
             <path
               d="M21.5 70.5C34 82 62 82 74.5 70.5L77 77.5C63 91 33 91 19 77.5Z"
-              fill="#9fc4a3"
+              fill="#f3f3f0"
             />
             <path
               d="M31 78.5l-2.5 6M43.5 81l-1 6.5M56 80.5l1.5 6.5"
-              stroke="#7fa886"
+              stroke="#b4b8bd"
               strokeWidth="2.2"
               strokeLinecap="round"
             />
@@ -148,11 +148,11 @@ export function Knopf({
         )}
         {has('Mütze') && (
           <g>
-            <circle cx="48" cy="17" r="6" fill="#e9efe9" />
-            <path d="M24.5 44C24 14 72 14 71.5 44Z" fill="#9fc4a3" />
+            <circle cx="48" cy="17" r="6" fill="#c9cdd1" />
+            <path d="M24.5 44C24 14 72 14 71.5 44Z" fill="#f3f3f0" />
             <path
               d="M39 24.5l-2 13M48 22.5v15M57 24.5l2 13"
-              stroke="#7fa886"
+              stroke="#b4b8bd"
               strokeWidth="2.2"
               strokeLinecap="round"
             />
@@ -162,14 +162,14 @@ export function Knopf({
               width="54"
               height="10.5"
               rx="5.25"
-              fill="#e9efe9"
+              fill="#c9cdd1"
             />
           </g>
         )}
         {has('Sonnenhut') && (
           <g>
             <path d="M31 42C31 22 65 22 65 42Z" fill="#ead9ac" />
-            <path d="M31 36.5h34V42H31z" fill="#7fa886" />
+            <path d="M31 36.5h34V42H31z" fill="#b4b8bd" />
             <ellipse cx="48" cy="43" rx="34" ry="5.8" fill="#ead9ac" />
           </g>
         )}
@@ -177,24 +177,24 @@ export function Knopf({
           <g className="kn-umbrella">
             <path
               d="M80 68V20"
-              stroke="#e9efe9"
+              stroke="#f3f3f0"
               strokeWidth="2.8"
               strokeLinecap="round"
             />
             <path
               d="M80 72q0 5.5-4.5 5.5"
               fill="none"
-              stroke="#e9efe9"
+              stroke="#f3f3f0"
               strokeWidth="2.8"
               strokeLinecap="round"
             />
             <path
               d="M34 28C38 2 86 -6 95 24Q88 19 80 23.5Q71 18.5 62.5 24.5Q54 20.5 47 26.5Q40 23.5 34 28Z"
-              fill="#e9efe9"
+              fill="#f3f3f0"
             />
             <path
               d="M62.5 24.5Q61 12 70 5.5Q79 12 80 23.5Q71 18.5 62.5 24.5Z"
-              fill="#9fc4a3"
+              fill="#84ad8a"
             />
             {hand(80, 64, palm)}
           </g>

@@ -11,15 +11,15 @@
   stroke-linejoin: round;
 }
 .kn-line {
-  stroke: #1d0f0b;
+  stroke: #12201a;
   stroke-width: 2.2;
 }
 .kn-thread {
-  stroke: #9fc4a3;
+  stroke: #f3f3f0;
   stroke-width: 4;
 }
 .kn-z {
-  stroke: #9fc4a3;
+  stroke: #f3f3f0;
   stroke-width: 2.4;
 }
 /* On Home he stands beside the weather he is dressed for. */
@@ -33,7 +33,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .closet-empty > .knopf,

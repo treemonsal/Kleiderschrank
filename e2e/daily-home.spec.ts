@@ -185,7 +185,9 @@ test('Wetterauswahl auf der Startseite speichert und schliesst, Einstellung blei
   await pickWeather(page)
   await expect(page.locator('.home-weather')).toContainText('5°–9°')
   await expect(page.locator('.home-weather')).toContainText('Regen')
-  await expect(page.locator('.home-weather .lucide-cloud-rain')).toBeVisible()
+  // Knopf replaced the weather symbol: he is dressed for the rain.
+  await expect(page.locator('.home-weather .knopf')).toBeVisible()
+  await expect(page.locator('.home-weather')).toContainText('Schirm')
   await expect(page.locator('.daily-context')).toContainText(
     'Wetter berücksichtigt',
   )
