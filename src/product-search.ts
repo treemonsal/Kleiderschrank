@@ -1,4 +1,5 @@
 import type { Category } from './model'
+import { isPackshot } from './packshot-cutout'
 import {
   nearestWardrobeColor,
   samplePhotoColor,
@@ -273,6 +274,33 @@ export async function searchProducts(
   if (!response.ok)
     throw new SearchError('Die Suche hat nicht geklappt. Versuche es nochmals.')
   return parseResults(await response.json())
+}
+
+/**
+ * Clean product photos come first: they lose their background on the device,
+ * a photo with a model does not. The order stays the same otherwise, and a
+ * preview that is not there in time keeps its place among the others.
+ */
+export async function packshotsFirst(
+  results: ProductResult[],
+  signal: AbortSignal,
+  check = isPackshot,
+  patience = 2_000,
+): Promise<ProductResult[]> {
+  const clean = new Set<ProductResult>()
+  const checks = results.map(async (result) => {
+    const preview = await fetch(result.thumbnail, {
+      signal,
+      referrerPolicy: 'no-referrer',
+    })
+    if (preview.ok && (await check(await preview.blob()))) clean.add(result)
+  })
+  await Promise.race([
+    Promise.allSettled(checks),
+    new Promise((resolve) => setTimeout(resolve, patience)),
+  ])
+  const first = results.filter((result) => clean.has(result))
+  return [...first, ...results.filter((result) => !first.includes(result))]
 }
 
 export async function fetchProductImage(

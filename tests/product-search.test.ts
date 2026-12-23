@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   cleanTitle,
   dominantColor,
@@ -7,6 +7,7 @@ import {
   parseResults,
   colorFromText,
   cutoutColor,
+  packshotsFirst,
 } from '../src/product-search'
 import {
   allowedImageUrl,
@@ -235,5 +236,63 @@ describe('Farbe aus Titel und Freistellung', () => {
       cutoutColor({ width: 14, height: 1, data: new Uint8ClampedArray(data) }),
     ).toBe('Schwarz')
     expect(cutoutColor(null)).toBe('')
+  })
+})
+
+describe('Reine Produktfotos zuerst', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const results = ['model-a', 'hemd-a', 'model-b', 'hemd-b'].map((name) => ({
+    title: name,
+    source: 'Shop',
+    thumbnail: `https://vorschau.test/${name}`,
+    image: `https://shop.test/${name}`,
+  }))
+  const order = async (
+    respond: (name: string) => Promise<Response>,
+    patience?: number,
+  ) => {
+    vi.stubGlobal('fetch', (url: string) => respond(url.split('/').pop()!))
+    const sorted = await packshotsFirst(
+      results,
+      new AbortController().signal,
+      async (preview) => {
+        const name = await preview.text()
+        if (name === 'kaputt') throw new Error('unlesbar')
+        return name.startsWith('hemd')
+      },
+      patience,
+    )
+    return sorted.map(({ title }) => title)
+  }
+
+  it('holt sie nach vorn und lässt die Reihenfolge sonst gleich', async () => {
+    expect(await order(async (name) => new Response(name))).toEqual([
+      'hemd-a',
+      'hemd-b',
+      'model-a',
+      'model-b',
+    ])
+  })
+
+  it('verliert keinen Treffer, wenn Vorschauen fehlen oder unlesbar sind', async () => {
+    expect(
+      await order(async (name) => {
+        if (name === 'model-a') throw new TypeError('offline')
+        if (name === 'hemd-a') return new Response(name, { status: 404 })
+        return new Response(name === 'model-b' ? 'kaputt' : name)
+      }),
+    ).toEqual(['hemd-b', 'model-a', 'hemd-a', 'model-b'])
+  })
+
+  it('wartet nicht auf eine Vorschau, die hängen bleibt', async () => {
+    expect(
+      await order(
+        (name) =>
+          name === 'hemd-a'
+            ? new Promise<Response>(() => {})
+            : Promise.resolve(new Response(name)),
+        40,
+      ),
+    ).toEqual(['hemd-b', 'model-a', 'hemd-a', 'model-b'])
   })
 })

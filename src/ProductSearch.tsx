@@ -17,6 +17,7 @@ import {
   fetchProductImage,
   guessBrand,
   guessCategory,
+  packshotsFirst,
   searchProducts,
   type ProductResult,
 } from './product-search'
@@ -63,7 +64,10 @@ export function ProductSearch({
     setLoading(true)
     setError('')
     try {
-      setResults(await searchProducts(value, work.current.signal))
+      const { signal } = work.current
+      setResults(
+        await packshotsFirst(await searchProducts(value, signal), signal),
+      )
       setSearched(value)
     } catch (caught) {
       if (work.current.signal.aborted) return
