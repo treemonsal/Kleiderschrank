@@ -140,7 +140,7 @@ test('KI-Aktivierung im Entwurf startet nichts nachträglich; neue Fotos werden 
   ).toBeVisible()
 })
 
-test('Fehlender oder leerer Name führt zum Feld; Schliessen zeigt die Entwurfsrückfrage oben', async ({
+test('Leeres Formular ist nicht speicherbar, der Name ist freiwillig; Schliessen zeigt die Entwurfsrückfrage oben', async ({
   page,
 }) => {
   await page.goto('/')
@@ -153,15 +153,11 @@ test('Fehlender oder leerer Name führt zum Feld; Schliessen zeigt die Entwurfsr
     name: 'In den Kleiderschrank legen',
     exact: true,
   })
-  await save.click()
-  await expect(name).toBeFocused()
-  await expect(dialog).toBeVisible()
-  await name.fill('   ')
-  await save.click()
-  await expect(name).toBeFocused()
-  await expect(dialog.getByRole('alert')).toContainText(
-    'Bitte gib deinem Stück einen Namen.',
-  )
+  await expect(save).toBeDisabled()
+  await dialog.getByLabel('Kategorie').selectOption('Hosen')
+  await dialog.getByRole('button', { name: 'Schwarz', exact: true }).click()
+  await expect(name).toHaveAttribute('placeholder', 'Schwarze Hose')
+  await expect(save).toBeEnabled()
   await name.fill('Mein Entwurf')
   await dialog.evaluate((node) =>
     node.scrollTo({ top: 0, behavior: 'instant' }),

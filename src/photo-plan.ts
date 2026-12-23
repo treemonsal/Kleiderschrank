@@ -95,6 +95,21 @@ export function createPhotoJob(
 export const isUnsorted = (job: PhotoJob) =>
   'category' in job.open && (!!job.check || job.steps.includes('attributes'))
 
+/** Ends a step; a guessed category stays marked until somebody looks at it. */
+export function withoutStep(
+  job: PhotoJob,
+  step: PhotoStep,
+  gaveUp = false,
+): PhotoJob | undefined {
+  const next: PhotoJob = {
+    ...job,
+    steps: job.steps.filter((item) => item !== step),
+  }
+  if (gaveUp && step === 'attributes' && 'category' in job.open)
+    next.check = true
+  return next.steps.length || isUnsorted(next) ? next : undefined
+}
+
 /** What the wardrobe shows on the piece. */
 export type PhotoState = 'working' | 'waiting' | 'check'
 export function photoState(

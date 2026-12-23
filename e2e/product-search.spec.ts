@@ -264,9 +264,10 @@ test('Misslungenes Freistellen lässt sich im Stück wiederholen', async ({
   await dialog
     .getByRole('button', { name: "Nike Air Force 1 '07 in den Kleiderschrank" })
     .click()
-  await expect(
-    dialog.getByText('Freistellen hat nicht geklappt, das Shopfoto bleibt.'),
-  ).toBeVisible({ timeout: 20000 })
+  // The busy service gets another chance later, so nothing has failed yet.
+  await expect(dialog.getByText('Wird später freigestellt.')).toBeVisible({
+    timeout: 20000,
+  })
   await dialog.getByRole('button', { name: 'Schliessen', exact: true }).click()
   await page.getByRole('button', { name: 'Profil', exact: true }).click()
   await page

@@ -9,6 +9,7 @@ import type { SyncBase } from './sync-model'
 import {
   createPhotoJob,
   isUnsorted,
+  withoutStep,
   type PhotoJob,
   type PhotoPlan,
 } from './photo-plan'
@@ -550,37 +551,49 @@ export async function attachCutout(
   database = db,
   options: { replace?: boolean; color?: string } = {},
 ): Promise<boolean> {
-  return database.transaction('rw', database.garments, async () => {
-    const current = await database.garments.get(id)
-    if (
-      !current ||
-      !current.photo ||
-      (current.cutout && !options.replace) ||
-      current.updatedAt !== expectedUpdatedAt
-    )
-      return false
-    const next: Garment = {
-      ...current,
-      cutout,
-      ...(options.color ? { color: options.color } : {}),
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString(),
-    }
-    if (options.color) {
-      // The main colour never repeats among the secondary ones.
-      const secondary = cleanSecondaryColors(
-        current.secondaryColors,
-        options.color,
+  return database.transaction(
+    'rw',
+    database.garments,
+    database.photoJobs,
+    async () => {
+      const current = await database.garments.get(id)
+      if (
+        !current ||
+        !current.photo ||
+        (current.cutout && !options.replace) ||
+        current.updatedAt !== expectedUpdatedAt
       )
-      if (secondary.length) next.secondaryColors = secondary
-      else delete next.secondaryColors
-    }
-    const items = await database.garments.toArray()
-    assertWardrobeCapacity([...items.filter((item) => item.id !== id), next])
-    await database.garments.put(next)
-    return true
-  })
+        return false
+      const next: Garment = {
+        ...current,
+        cutout,
+        ...(options.color ? { color: options.color } : {}),
+        updatedAt: new Date(
+          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
+        ).toISOString(),
+      }
+      if (options.color) {
+        // The main colour never repeats among the secondary ones.
+        const secondary = cleanSecondaryColors(
+          current.secondaryColors,
+          options.color,
+        )
+        if (secondary.length) next.secondaryColors = secondary
+        else delete next.secondaryColors
+      }
+      const items = await database.garments.toArray()
+      assertWardrobeCapacity([...items.filter((item) => item.id !== id), next])
+      await database.garments.put(next)
+      // Done by hand: the background has nothing left to cut out here.
+      const job = await database.photoJobs.get(id)
+      if (job?.steps.includes('cutout')) {
+        const rest = withoutStep(job, 'cutout')
+        if (rest) await database.photoJobs.put(rest)
+        else await database.photoJobs.delete(id)
+      }
+      return true
+    },
+  )
 }
 /**
  * Several new pieces in one step (first start, several photos): all or

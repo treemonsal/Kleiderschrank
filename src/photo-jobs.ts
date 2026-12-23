@@ -10,6 +10,7 @@ import {
   MAX_PHOTO_TRIES,
   PHOTO_RETRY_WAITS,
   samePhoto,
+  withoutStep,
   type PhotoJob,
   type PhotoStep,
 } from './photo-plan'
@@ -18,20 +19,14 @@ import type { PhotoRun } from './photo-run'
 const equal = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b)
 
-/** Ends a step; a guessed category stays marked until somebody looks at it. */
 async function closeStep(
   job: PhotoJob,
   step: PhotoStep,
   database: typeof db,
   gaveUp = false,
 ) {
-  const check = job.check || (gaveUp && step === 'attributes')
-  const next: PhotoJob = {
-    ...job,
-    steps: job.steps.filter((item) => item !== step),
-  }
-  if (check && 'category' in job.open) next.check = true
-  if (next.steps.length || isUnsorted(next)) await database.photoJobs.put(next)
+  const next = withoutStep(job, step, gaveUp)
+  if (next) await database.photoJobs.put(next)
   else await database.photoJobs.delete(job.id)
 }
 
