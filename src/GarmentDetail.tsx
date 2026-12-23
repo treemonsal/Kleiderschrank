@@ -79,7 +79,7 @@ export function GarmentDetail({
       const connection = readAIConnection()
       if (!plain && !connection?.enabled)
         throw new Error(
-          'Freistellen braucht die kostenlose KI. Du schaltest sie in den Einstellungen ein.',
+          'Dieses Foto lässt sich nur mit der kostenlosen KI freistellen. Du schaltest sie in den Einstellungen ein.',
         )
       const cutout =
         plain ??

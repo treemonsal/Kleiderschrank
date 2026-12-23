@@ -1,4 +1,5 @@
-import { test, expect } from './base'
+import { readFile } from 'node:fs/promises'
+import { test, expect, type Page } from './base'
 
 test('Erster Start: Grundstücke antippen und gemeinsam hinzufügen, mit Google-Hinweis', async ({
   page,
@@ -204,9 +205,7 @@ test('Startbilder für das iPhone und deckende Statusleiste', async ({
 test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   page,
 }) => {
-  const png = await import('node:fs/promises').then((fs) =>
-    fs.readFile('public/icon-192.png'),
-  )
+  const png = await readFile('public/icon-192.png')
   await page.addInitScript(() => {
     ;(
       window as unknown as { __MYSTYLE_SEARCH_URL__: string }
@@ -245,16 +244,9 @@ test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   await expect.poll(photo).toBeGreaterThan(0)
 })
 
-test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    ;(
-      window as unknown as { __MYSTYLE_SEARCH_URL__: string }
-    ).__MYSTYLE_SEARCH_URL__ = 'https://suche.test'
-  })
-  // A blue shirt with a soft shadow on white, as a shop shows it.
-  const shirt = await page.evaluate(() => {
+/** A blue shirt with a soft shadow on white, as a shop shows it. */
+async function shopShirt(page: Page) {
+  const data = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 400
     const context = canvas.getContext('2d')!
@@ -267,11 +259,23 @@ test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
     context.fillRect(120, 80, 160, 240)
     return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
   })
+  return Buffer.from(data, 'base64')
+}
+
+test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    ;(
+      window as unknown as { __MYSTYLE_SEARCH_URL__: string }
+    ).__MYSTYLE_SEARCH_URL__ = 'https://suche.test'
+  })
+  const shirt = await shopShirt(page)
   await page.route('https://suche.test/image**', (route) =>
     route.fulfill({
       headers: { 'Access-Control-Allow-Origin': '*' },
       contentType: 'image/jpeg',
-      body: Buffer.from(shirt, 'base64'),
+      body: shirt,
     }),
   )
   await page.goto('/')
@@ -312,6 +316,42 @@ test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
   expect(seen.middle[3]).toBe(255)
   expect(seen.middle[2]).toBeGreaterThan(seen.middle[0] + 60)
   expect(seen.light).toBe(0)
+})
+
+test('Ohne KI stellt die Schere ein Produktfoto frei, bei anderen Fotos erklärt sie sich', async ({
+  page,
+}) => {
+  const cases = [
+    { name: 'Shop-Hemd', photo: await shopShirt(page), cut: true },
+    {
+      name: 'Zimmerfoto',
+      photo: await readFile('public/icon-192.png'),
+      cut: false,
+    },
+  ]
+  const dialog = page.getByRole('dialog')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  for (const { name, photo, cut } of cases) {
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click()
+    await dialog
+      .getByLabel('Aus Galerie wählen')
+      .setInputFiles({ name: 'foto', mimeType: 'image/png', buffer: photo })
+    await dialog.getByLabel('Name', { exact: false }).fill(name)
+    await dialog
+      .getByRole('button', { name: 'In den Kleiderschrank legen' })
+      .click()
+    await page.getByRole('button', { name: `${name} öffnen` }).click()
+    const picture = dialog.locator('.detail-photo .garment-picture')
+    await expect(picture).not.toHaveClass(/is-cutout/)
+    await dialog.getByRole('button', { name: 'Neu freistellen' }).click()
+    if (cut) await expect(picture).toHaveClass(/is-cutout/)
+    else
+      await expect(dialog.getByRole('alert')).toContainText(
+        'nur mit der kostenlosen KI',
+      )
+    await dialog.getByRole('button', { name: 'Schliessen' }).click()
+  }
 })
 
 test('Ohne Fotos bleiben die Zeichnungen, und die Kategorien scrollen nur seitlich', async ({
