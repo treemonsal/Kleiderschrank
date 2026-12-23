@@ -1,5 +1,14 @@
 # Entwicklungsplan
 
+## Version 0.49.0 – Knopf, schnelles Erfassen, bessere Vorschläge
+
+- [x] Knopf trägt, was die Vorhersage verlangt (Home, Wetter, leerer Kleiderschrank)
+- [x] Speichern ohne auf die KI zu warten, Kamera direkt fürs nächste Foto
+- [x] Vorschläge nach Wetter, Abwechslung und Farben neu gewichtet, Tauschen lernt mit
+- [x] Acht Fehler behoben, vier davon im Google-Abgleich
+- [ ] Am echten iPhone prüfen: Kameraknopf, Abgleich auf zwei Geräten, Seitenanimation
+- [ ] Such-Worker gegen fremde Nutzung begrenzen (Kontingent 250 Suchen pro Monat)
+
 ## Version 0.48.2
 
 - [x] Scrollbalken ausgeblendet, Markieren ausserhalb von Eingabefeldern aus

@@ -25,6 +25,10 @@
 
 ## Umsetzung
 
+- Seit 23.12.2026 (ausdrücklicher Wunsch): GitHub `treemonsal/Kleiderschrank` ist die Quelle, Änderungen über Pull Request, Zusammenführen erst bei grüner Prüfung, danach mit `server/site-worker/deploy.py` veröffentlichen. Das ersetzt die GitLab-Regeln vom 09. und 16.11.2026.
+
+- Seit 0.49.0 (23.12.2026, ausdrücklicher Wunsch): Maskottchen Knopf (src/Knopf.tsx, src/knopf.css). Er trägt nur, was `gearFor` in src/knopf.ts aus der echten Vorhersage ableitet, nie erfundene Kleidung; ohne aktuelle Vorhersage nichts. Koralle gehört nur ihm, der Akzent der App bleibt Salbei. Pro Ansicht eine Figur. Ruhig bei reduzierter Bewegung.
+
 - Seit 22.12.2026 (ausdrücklicher Wunsch nach besseren Vorschlägen): Abwechslung ohne Journal über feste Tagesgruppen (src/rotation.ts), bestätigte Tragetage zählen zusätzlich; Schuhe und Jacken dürfen sich wiederholen. Wetter für alle Teile in src/weather-fit.ts: Eine erfasste Wärme gewinnt, sonst gelten eindeutige Wörter im Namen („Winterjacke“, „Sandalen“) als erfasste Angabe; alles andere bleibt neutral. Höchstens drei Farbfamilien neben Schwarz, Weiss, Grau, Beige und Braun. Getauschte Stücke lernen mit (`swaps` in den Präferenzen, höchstens 60, optional in Sicherungsformat 8, beim Abgleich vereint). Begründung höchstens vier kurze Sätze (src/look-reasons.ts). Ein Vorschlag bleibt bei 100 Stücken unter 50 ms; nicht wieder alle Kombinationen voll bewerten.
 
 - Seit 16.11.2026 ausdrücklich wieder erlaubt: Auf GitHub `treemonsal/Kleiderschrank` pushen und GitHub-Werkzeuge benutzen (ersetzt das Verbot vom 10.11.2026). GitLab bleibt die Hauptquelle: Änderungen über die GitLab-API sichern und zusätzlich auf GitHub pushen, damit beide gleich sind. Die App wird weiterhin nur über Cloudflare veröffentlicht.
@@ -101,4 +105,4 @@
 - Relevante Regressionstests hinzufügen; Build, Datentests und betroffene Browserabläufe tatsächlich ausführen. Nicht ausgeführte Tests ausdrücklich so bezeichnen.
 - Standard: `npm run build`, `npm test`, `npm run test:e2e`; bei Änderungen am Server zusätzlich `pytest` in `server/` mit `server/requirements-test.txt`. WebKit lokal mit `npm run test:e2e:webkit`, falls installiert. Chromium ist in dieser Cloud bereits unter /usr/bin/chromium vorhanden. WebKit ist optional; Chromium-Emulation ist kein echter Safari-/iPhone-Test.
 - Benutzerdateien und fremde Änderungen erhalten. Keine Secrets, privaten Fotos oder generierten Test-/Builddateien einchecken.
-- Geprüfte Änderungen mit aussagekräftigem Commit sichern, über die GitLab-API nach `hahntim518/kleiderschrank` übertragen, zusätzlich auf GitHub `treemonsal/Kleiderschrank` pushen und mit `server/site-worker/deploy.py` veröffentlichen.
+- Geprüfte Änderungen mit aussagekräftigem Commit sichern, über einen Pull Request auf GitHub `treemonsal/Kleiderschrank` zusammenführen und mit `server/site-worker/deploy.py` veröffentlichen.

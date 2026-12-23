@@ -36,7 +36,8 @@
   gap: 2px;
   min-width: 0;
 }
-.closet-empty > .knopf {
+.closet-empty > .knopf,
+.fatal-error > .knopf {
   margin: 0 auto 18px;
 }
 .weather-report-heading .weather-gear {
@@ -68,10 +69,6 @@
   .kn-happy .kn-left,
   .kn-happy .kn-right {
     animation: kn-cheer 0.7s ease-in-out infinite alternate;
-  }
-  .kn-work .kn-right {
-    transform-origin: 72px 70px;
-    animation: kn-sew 1.1s ease-in-out infinite;
   }
   .kn-z {
     animation: kn-z 3.6s ease-in-out infinite;
@@ -105,11 +102,6 @@
 @keyframes kn-cheer {
   to {
     transform: translateY(-9px);
-  }
-}
-@keyframes kn-sew {
-  50% {
-    transform: translate(-6px, -8px);
   }
 }
 @keyframes kn-z {

@@ -1,5 +1,12 @@
 # MyStyle
 
+## Version 0.49.0 – Knopf, schnelles Erfassen, bessere Vorschläge
+
+- Knopf, ein Mantelknopf mit Garn, steht auf Home neben dem Wetter und trägt, was der Tag verlangt: Schal ab 10 Grad im Tagesmittel, Mütze ab 4 Grad, Handschuhe bei Frost, Schirm ab 50 Prozent Regen, Sonnenbrille bei klarem Himmel, Hut ab 27 Grad. Nach «Heute getragen» freut er sich, ab 23 Uhr schläft er. Im Wetterblatt steht, was man mitnehmen soll. Ohne aktuelle Vorhersage trägt er nichts.
+- Speichern geht sofort. Erkennung und Freistellung laufen danach weiter, auch nach dem Schliessen der App. Neben «Speichern» öffnet ein Kameraknopf direkt das nächste Foto. Der Name ist freiwillig.
+- Vorschläge beachten Wetter für jedes Teil, wiederholen sich seltener, mischen höchstens drei Farbfamilien und lernen aus getauschten Teilen.
+- Der Google-Abgleich verliert keine Stücke mehr, wenn zwei Geräte gleichzeitig abgleichen, und hebt «Rückgängig» und «Ersetzen» nicht mehr auf. Tipps während der Seitenanimation wirken sofort.
+
 ## Version 0.48.2
 
 - Kein Scrollbalken mehr am rechten Rand und kein blaues Markieren beim Antippen und Halten. Eingabefelder lassen sich weiter markieren.

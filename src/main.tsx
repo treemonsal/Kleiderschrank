@@ -1,6 +1,7 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { Knopf } from './Knopf'
 import { startPhotoQueue } from './photo-queue'
 import { ViewMemoryProvider } from './view-memory'
 import './styles.css'
@@ -23,6 +24,7 @@ class StorageBoundary extends Component<
     if (this.state.failed)
       return (
         <div className="fatal-error">
+          <Knopf mood="sad" size={112} />
           <h1>MyStyle konnte nicht starten.</h1>
           <p>
             Lade die Seite erneut. Falls das Problem bleibt, prüfe, ob dein

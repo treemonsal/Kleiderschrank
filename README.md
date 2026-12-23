@@ -2,7 +2,7 @@
 
 Dein persönlicher Kleiderschrank als iPhone-PWA: ein Tageslook aus deinen eigenen Stücken, ein Journal deiner getragenen Tage und ein freiwilliger KI-Stylist. Jede Person hat auf ihrem Gerät einen eigenen Bestand, ohne Anmeldung oder laufende Kosten.
 
-**[App öffnen](https://mystyle.hahntim518.workers.dev/)** · Version **0.48.2** · [iPhone-Prüfliste](docs/IPHONE_CHECK.md)
+**[App öffnen](https://mystyle.hahntim518.workers.dev/)** · Version **0.49.0** · [iPhone-Prüfliste](docs/IPHONE_CHECK.md)
 
 Auf dem iPhone in Safari öffnen, **Teilen → Zum Home-Bildschirm → Hinzufügen**, danach einmal vollständig online laden. Updates über den Hinweis in der App übernehmen. Keine Website-Daten löschen: Die Sammlung liegt auf dem Gerät.
 
@@ -85,13 +85,13 @@ In der vorbereiteten Cloud-Umgebung wird automatisch `/usr/bin/chromium` verwend
 
 Die Wetter-Browserprüfungen verwenden kontrollierte API-Antworten, Fehler und eine Testposition; sie übertragen keinen echten Gerätestandort. Nach der Domainfreigabe wurden am 15. Oktober 2026 beide echten Endpunkte per HTTPS erfolgreich erreicht: Zürcher Ortssuche und sieben Vorhersagetage mit erwarteten Einheiten/Zeitzone. Die öffentliche App ist ebenfalls über HTTPS erreichbar; Skripte, Styles, Manifest, Icons, Service Worker, Worker, Modell und WASM wurden mit HTTP 200 und korrekten Binär-Prüfsummen bestätigt. Cloud-Chromiums zusätzlicher Live-Browserabruf scheitert weiterhin am Vertrauen in das Cloud-Proxy-Zertifikat (`ERR_CERT_AUTHORITY_INVALID`). Reales Browser-CORS und echtes iPhone/Safari sind dadurch nicht nachgewiesen. Keine TLS-Prüfung wurde abgeschaltet.
 
-## Veröffentlichung (Cloudflare) und Code (GitLab)
+## Veröffentlichung (Cloudflare) und Code (GitHub)
 
-Seit 9. November 2026 liegt der Code privat auf GitLab (`hahntim518/kleiderschrank`) und die App bei Cloudflare, beides kostenlos. GitHub wird nicht mehr gebraucht.
+Seit 23. Dezember 2026 ist GitHub (`treemonsal/Kleiderschrank`, Branch `main`) wieder die Quelle; Änderungen kommen über Pull Requests und werden bei grüner Prüfung zusammengeführt. Die App läuft bei Cloudflare. Der Stand auf GitLab (`hahntim518/kleiderschrank`) wird nicht mehr nachgeführt.
 
 - **App:** Worker `mystyle` (`server/site-worker/index.js`) liefert den Build aus dem kostenlosen KV-Speicher `mystyle-site` unter https://mystyle.hahntim518.workers.dev aus. Veröffentlichen: `VITE_BASE_PATH=/ npm run build`, dann `CF_ACCOUNT=<Konto-ID> python3 server/site-worker/deploy.py dist` (Cloudflare-Schlüssel mit Workers- und KV-Rechten). Nur geänderte Dateien werden geschrieben (Gratis-Grenze 1000 Schreibvorgänge pro Tag).
 - **Suche:** Worker `mystyle-suche` (`server/search-worker`), Schlüssel als Cloudflare-Secret `SERPAPI_KEY`.
-- **Prüfen:** vor jeder Veröffentlichung lokal `npm test`, `npm run build` und `npm run test:e2e`. Die alten GitHub-Workflows in `.github/` laufen nicht mehr.
+- **Prüfen:** vor jeder Veröffentlichung lokal `npm test`, `npm run build` und `npm run test:e2e`. `checks.yml` prüft jeden Pull Request auf GitHub.
 
 Für einen lokalen Build der Projektseite:
 

@@ -1,3 +1,4 @@
+import { localDay } from './calendar'
 import { EverydaySettings } from './EverydaySettings'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -60,7 +61,7 @@ export function BackupView({
         url: URL.createObjectURL(
           new Blob([json], { type: 'application/json' }),
         ),
-        filename: `MyStyle-Sicherung-${new Date().toISOString().slice(0, 10)}.json`,
+        filename: `MyStyle-Sicherung-${localDay(new Date())}.json`,
       }
       download.current = next
       setExportLink(next)

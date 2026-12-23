@@ -6,7 +6,7 @@ import type { WeatherDay } from './weather'
  * Knopf, a coat button on a thread of wool. He wears what the forecast asks
  * for. Drawn on a 96 grid, moved in knopf.css, still with reduced motion.
  */
-export type KnopfMood = 'calm' | 'happy' | 'sleep' | 'sad' | 'work'
+export type KnopfMood = 'calm' | 'happy' | 'sleep' | 'sad'
 
 const DARK = '#1d0f0b'
 
@@ -22,7 +22,7 @@ function Eyes({ mood }: { mood: KnopfMood }) {
         }
       />
     )
-  const y = mood === 'work' ? 60.5 : 58
+  const y = 58
   return (
     <g className="kn-eyes">
       {[40, 56].map((x) => (
@@ -63,7 +63,6 @@ export function Knopf({
     happy: <path d="M43.5 65.5h9q-.5 6.5-4.5 6.5t-4.5-6.5z" fill={DARK} />,
     sleep: <path className="kn-line" d="M46 67h4" />,
     sad: <path className="kn-line" d="M44 69.5q4-4 8 0" />,
-    work: <path className="kn-line" d="M45 67.5q3 1.8 6 0" />,
   }
   return (
     <svg
