@@ -14,7 +14,7 @@ on:
       - 'index.html'
       - '.nvmrc'
       - '.prettier*'
-      - 'scripts/verify_project_backup.py'
+      - 'scripts/**'
       - 'server/**'
       - '.github/workflows/**'
   pull_request:
@@ -28,7 +28,7 @@ on:
       - 'index.html'
       - '.nvmrc'
       - '.prettier*'
-      - 'scripts/verify_project_backup.py'
+      - 'scripts/**'
       - 'server/**'
       - '.github/workflows/**'
 

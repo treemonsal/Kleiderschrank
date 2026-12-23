@@ -1,5 +1,12 @@
 # MyStyle
 
+## Version 0.51.0 – Kleider ohne weissen Kasten, feste Designregeln
+
+- Produktfotos aus der Startauswahl und aus der Online-Suche verlieren ihren hellen Hintergrund sofort und direkt auf dem Gerät. Das braucht keine KI und kein Kontingent. Klappt es bei einem Bild nicht, geht es den bisherigen Weg über die KI.
+- Ein Stück, das noch einen weissen Kasten hat: öffnen und auf die Schere tippen.
+- Die Titel der Einkaufsideen standen in einer fremden Serifenschrift. Jetzt sind sie wie alle anderen Titel. Die kleine Zeile «Idee 1, bis 50 CHF» darüber ist weg, der Preis steht im Knopf.
+- Keine Bewegung dauert länger als 0,3 Sekunden. Vorher waren es bei Meldungen, Seitenwechseln und dem Farbring bis zu 0,6.
+
 ## Version 0.50.0 – Aufgeräumt
 
 - Was du selber einträgst, gewinnt immer: Die Foto-KI überschreibt keinen getippten Namen und keine gewählte Farbe mehr. «KI überspringen» sendet danach wirklich nichts mehr.

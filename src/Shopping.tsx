@@ -395,14 +395,9 @@ export function ShoppingCard({ hideLocked = false }: { hideLocked?: boolean }) {
                       className="shopping-idea"
                       key={`${idea.name}:${index}`}
                     >
-                      <p className="eyebrow">
-                        Idee {index + 1} · bis {target} CHF
-                      </p>
                       <h3>{idea.name}</h3>
                       <p>{idea.why}</p>
-                      <p className="micro-copy">
-                        Kombinierbar mit diesen vorhandenen Stücken:
-                      </p>
+                      <p className="micro-copy">Passt gut zu</p>
                       <div className="shopping-pairings">
                         {idea.withIds.map((id) => {
                           const item = data.garments.find(

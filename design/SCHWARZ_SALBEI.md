@@ -1,5 +1,7 @@
 # Schwarz & Salbei (0.39.0)
 
+Die festen Regeln stehen in [REGELN.md](REGELN.md) und gehen vor. Hier steht, woher das Design kommt.
+
 Designsprache der App Fits (Referenz von Tim, 08.11.2026), aber im eigenen Layout von MyStyle (Heute, Garderobe, Looks, Journal) und mit eigener Akzentfarbe. Löst Charcoal & Sand (0.38.0, design/CHARCOAL_SAND.md) ab.
 
 Warum Fits mit Schwarz-Weiss funktioniert: Die Oberfläche ist fast unsichtbar, die Farbe kommt aus den freigestellten Kleidern. Darum gilt hier:

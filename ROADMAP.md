@@ -1,5 +1,11 @@
 # Entwicklungsplan
 
+## Version 0.51.0 – Kleider ohne weissen Kasten, feste Designregeln
+
+- [x] Produktfotos auf dem Gerät freistellen, ohne KI und ohne Kontingent
+- [x] Regeln in design/REGELN.md, geprüft von `npm run design` und in der CI
+- [x] Titel der Einkaufsideen in der App-Schrift statt in Georgia
+
 ## Version 0.50.0 – Aufgeräumt
 
 - [x] App.tsx in Home, Kleiderschrank, Stück und Profil aufgeteilt, ein gemeinsamer Foto-Ablauf statt zwei

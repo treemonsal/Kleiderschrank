@@ -122,8 +122,14 @@ function load(blob: Blob) {
   }).finally(() => URL.revokeObjectURL(url))
 }
 
-/** Upright, trimmed and centred; returns the input when it has no cut-out. */
-export async function tidyCutout(cutout: Blob, max = 1024): Promise<Blob> {
+/**
+ * Upright, trimmed and centred; returns the input when it has no cut-out.
+ * Shop photos are upright already and are not turned.
+ */
+export async function tidyCutout(
+  cutout: Blob,
+  { max = 1024, turn = true } = {},
+): Promise<Blob> {
   const image = await load(cutout)
   const scale = Math.min(
     1,
@@ -141,7 +147,7 @@ export async function tidyCutout(cutout: Blob, max = 1024): Promise<Blob> {
   // Only real cut-outs (with transparency) are tidied.
   if (!pixels.some((value, index) => index % 4 === 3 && value < 16))
     return cutout
-  const angle = uprightAngle(opaquePoints(pixels, w, h))
+  const angle = turn ? uprightAngle(opaquePoints(pixels, w, h)) : 0
   // Turn on a canvas large enough for any rotation.
   const side = Math.ceil(Math.hypot(w, h))
   const turned = document.createElement('canvas')

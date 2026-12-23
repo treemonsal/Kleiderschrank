@@ -1795,7 +1795,7 @@ fieldset {
   animation: view-arrive 300ms var(--ease-settle) both;
 }
 .outfit-piece-slot {
-  animation: piece-arrive 320ms var(--ease-settle) both;
+  animation: piece-arrive 300ms var(--ease-settle) both;
 }
 .outfit-piece-slot:nth-child(2) {
   animation-delay: 25ms;
@@ -1810,7 +1810,7 @@ fieldset {
   animation-delay: 100ms;
 }
 .toast {
-  animation: toast-settle 320ms var(--ease-spring) both;
+  animation: toast-settle 300ms var(--ease-spring) both;
 }
 @keyframes view-arrive {
   from {
@@ -1912,18 +1912,22 @@ fieldset {
   margin-top: 24px;
 }
 .shopping-idea {
-  padding: 22px 0;
+  padding: 24px 0;
   border-top: 1px solid var(--line);
 }
 .shopping-idea h3 {
-  font-family: var(--font-display, Georgia, serif);
+  font-family: var(--font-heading);
   font-size: 1.5rem;
-  margin: 8px 0 12px;
+  margin: 0 0 12px;
+}
+.shopping-idea > .micro-copy {
+  justify-content: flex-start;
+  margin-top: 16px;
 }
 .shopping-pairings {
   display: flex;
   gap: 12px;
-  margin: 12px 0 18px;
+  margin: 8px 0 20px;
 }
 .shopping-pairings > div {
   flex: 1;

@@ -223,7 +223,7 @@ test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   })
   await page.goto('/')
   const starter = page.getByRole('region', { name: 'Was besitzt du?' })
-  await expect(starter.locator('.starter-photo img')).toHaveCount(12)
+  await expect(starter.locator('.garment-picture img')).toHaveCount(12)
   expect(loaded).toBe(12)
   await starter.getByRole('button', { name: 'Grauer Hoodie' }).click()
   await starter.getByRole('button', { name: '1 Stück hinzufügen' }).click()
@@ -245,12 +245,81 @@ test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   await expect.poll(photo).toBeGreaterThan(0)
 })
 
+test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    ;(
+      window as unknown as { __MYSTYLE_SEARCH_URL__: string }
+    ).__MYSTYLE_SEARCH_URL__ = 'https://suche.test'
+  })
+  // A blue shirt with a soft shadow on white, as a shop shows it.
+  const shirt = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 400
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 400, 400)
+    context.shadowColor = 'rgba(0, 0, 0, 0.35)'
+    context.shadowBlur = 16
+    context.shadowOffsetY = 8
+    context.fillStyle = '#2f5fae'
+    context.fillRect(120, 80, 160, 240)
+    return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+  })
+  await page.route('https://suche.test/image**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'image/jpeg',
+      body: Buffer.from(shirt, 'base64'),
+    }),
+  )
+  await page.goto('/')
+  const starter = page.getByRole('region', { name: 'Was besitzt du?' })
+  await expect(starter.locator('.garment-picture.is-cutout img')).toHaveCount(
+    12,
+  )
+  await starter.getByRole('button', { name: 'Blaues Hemd' }).click()
+  await starter.getByRole('button', { name: '1 Stück hinzufügen' }).click()
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  const picture = page.locator('.garment-grid .garment-picture.is-cutout img')
+  await expect(picture).toHaveCount(1)
+  // Corner clear, piece solid, and no light seam where the shadow was.
+  const seen = await picture.evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data, width, height } = context.getImageData(
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    )
+    const middle = ((height >> 1) * width + (width >> 1)) * 4
+    let light = 0
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i + 3] > 40 && data[i] > 150) light++
+    return {
+      corner: data[3],
+      middle: [...data.slice(middle, middle + 4)],
+      light,
+    }
+  })
+  expect(seen.corner).toBe(0)
+  expect(seen.middle[3]).toBe(255)
+  expect(seen.middle[2]).toBeGreaterThan(seen.middle[0] + 60)
+  expect(seen.light).toBe(0)
+})
+
 test('Ohne Fotos bleiben die Zeichnungen, und die Kategorien scrollen nur seitlich', async ({
   page,
 }) => {
   await page.goto('/')
   const starter = page.getByRole('region', { name: 'Was besitzt du?' })
-  await expect(starter.locator('.starter-photo')).toHaveCount(0)
+  await expect(starter.locator('.garment-picture img')).toHaveCount(0)
   await expect(starter.locator('.photo-placeholder')).toHaveCount(12)
   await starter.getByRole('button', { name: 'Blaue Jeans' }).click()
   await starter.getByRole('button', { name: '1 Stück hinzufügen' }).click()
