@@ -6,6 +6,13 @@ import { cleanSecondaryColors, COLORS, STYLES } from './model'
 import type { Garment, GarmentDraft } from './model'
 import { lookTitle } from './swatch'
 import type { SyncBase } from './sync-model'
+import {
+  createPhotoJob,
+  isUnsorted,
+  withoutStep,
+  type PhotoJob,
+  type PhotoPlan,
+} from './photo-plan'
 import type { CalendarEntry } from './calendar'
 import type { WeatherState } from './weather'
 import type { ChatSession } from './chat-model'
@@ -45,6 +52,8 @@ export class WardrobeDatabase extends Dexie {
   chat!: Table<ChatSession, string>
   /** Device-local sync bookkeeping per Google account; never backed up. */
   syncState!: Table<SyncState, string>
+  /** Open recognition and cut-outs of saved pieces; never backed up. */
+  photoJobs!: Table<PhotoJob, string>
   constructor(name = 'mystyle-private-wardrobe') {
     super(name)
     this.version(1).stores({ garments: 'id, category, updatedAt' })
@@ -72,6 +81,7 @@ export class WardrobeDatabase extends Dexie {
           await table.put({ ...entry, id })
         }
       })
+    this.version(8).stores({ photoJobs: 'id' })
   }
 }
 export async function deleteGarment(id: string, database = db): Promise<void> {
@@ -84,6 +94,7 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
       database.calendar,
       database.preferences,
       database.chat,
+      database.photoJobs,
     ],
     async () => {
       const ids = await database.outfits
@@ -95,6 +106,7 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
       await database.outfits.where('garmentIds').equals(id).delete()
       await database.feedback.where('garmentIds').equals(id).delete()
       await database.garments.delete(id)
+      await database.photoJobs.delete(id)
       const chat = await database.chat.get('stylist')
       if (
         chat?.messages.some((message) => message.look?.garmentIds.includes(id))
@@ -440,21 +452,20 @@ export async function removeOutfitFeedback(
 }
 
 export const db = new WardrobeDatabase()
-export async function saveGarment(
+/** Trimmed and with valid optional fields only; throws without a name. */
+function cleanGarment(
   draft: GarmentDraft,
-  existing?: Garment,
-  database = db,
-): Promise<string> {
-  const now = new Date(
-    Math.max(Date.now(), Date.parse(existing?.updatedAt ?? '') + 1 || 0),
-  ).toISOString()
+  id: string,
+  now: string,
+  createdAt = now,
+): Garment {
   const garment: Garment = {
     ...draft,
     name: draft.name.trim(),
     brand: draft.brand.trim(),
     notes: draft.notes.trim(),
-    id: existing?.id ?? crypto.randomUUID(),
-    createdAt: existing?.createdAt ?? now,
+    id,
+    createdAt,
     updatedAt: now,
   }
   if (!isWarmth(garment.warmth)) delete garment.warmth
@@ -465,9 +476,31 @@ export async function saveGarment(
   else delete garment.secondaryColors
   if (!garment.name || garment.name.length > 100)
     throw new Error('Bitte gib einen Namen mit höchstens 100 Zeichen ein.')
+  return garment
+}
+/**
+ * Saves a piece. `plan` names what the free AI may still add afterwards
+ * (photo-queue.ts); piece and job are written together. Without a plan an
+ * open job ends: the person has decided everything.
+ */
+export async function saveGarment(
+  draft: GarmentDraft,
+  existing?: Garment,
+  database = db,
+  plan?: PhotoPlan,
+): Promise<string> {
+  const now = new Date(
+    Math.max(Date.now(), Date.parse(existing?.updatedAt ?? '') + 1 || 0),
+  ).toISOString()
+  const garment = cleanGarment(
+    draft,
+    existing?.id ?? crypto.randomUUID(),
+    now,
+    existing?.createdAt,
+  )
   await database.transaction(
     'rw',
-    [database.garments, database.preferences],
+    [database.garments, database.preferences, database.photoJobs],
     async () => {
       const current = await database.garments.get(garment.id)
       if (existing && !current)
@@ -484,6 +517,10 @@ export async function saveGarment(
         garment,
       ])
       await database.garments.put(garment)
+      const previous = await database.photoJobs.get(garment.id)
+      const job = createPhotoJob(garment, plan, previous)
+      if (job) await database.photoJobs.put(job)
+      else if (previous) await database.photoJobs.delete(garment.id)
       const preferences = await database.preferences.get('personal')
       if (
         garment.inLaundry &&
@@ -514,61 +551,110 @@ export async function attachCutout(
   database = db,
   options: { replace?: boolean; color?: string } = {},
 ): Promise<boolean> {
-  return database.transaction('rw', database.garments, async () => {
-    const current = await database.garments.get(id)
-    if (
-      !current ||
-      !current.photo ||
-      (current.cutout && !options.replace) ||
-      current.updatedAt !== expectedUpdatedAt
-    )
-      return false
-    const next: Garment = {
-      ...current,
-      cutout,
-      ...(options.color ? { color: options.color } : {}),
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString(),
-    }
-    if (options.color) {
-      // The main colour never repeats among the secondary ones.
-      const secondary = cleanSecondaryColors(
-        current.secondaryColors,
-        options.color,
+  return database.transaction(
+    'rw',
+    database.garments,
+    database.photoJobs,
+    async () => {
+      const current = await database.garments.get(id)
+      if (
+        !current ||
+        !current.photo ||
+        (current.cutout && !options.replace) ||
+        current.updatedAt !== expectedUpdatedAt
       )
-      if (secondary.length) next.secondaryColors = secondary
-      else delete next.secondaryColors
-    }
-    const items = await database.garments.toArray()
-    assertWardrobeCapacity([...items.filter((item) => item.id !== id), next])
-    await database.garments.put(next)
-    return true
-  })
+        return false
+      const next: Garment = {
+        ...current,
+        cutout,
+        ...(options.color ? { color: options.color } : {}),
+        updatedAt: new Date(
+          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
+        ).toISOString(),
+      }
+      if (options.color) {
+        // The main colour never repeats among the secondary ones.
+        const secondary = cleanSecondaryColors(
+          current.secondaryColors,
+          options.color,
+        )
+        if (secondary.length) next.secondaryColors = secondary
+        else delete next.secondaryColors
+      }
+      const items = await database.garments.toArray()
+      assertWardrobeCapacity([...items.filter((item) => item.id !== id), next])
+      await database.garments.put(next)
+      // Done by hand: the background has nothing left to cut out here.
+      const job = await database.photoJobs.get(id)
+      if (job?.steps.includes('cutout')) {
+        const rest = withoutStep(job, 'cutout')
+        if (rest) await database.photoJobs.put(rest)
+        else await database.photoJobs.delete(id)
+      }
+      return true
+    },
+  )
 }
 /**
- * The first start: several picked pieces (without photos) in one step.
- * All or nothing, within the wardrobe's capacity.
+ * Several new pieces in one step (first start, several photos): all or
+ * nothing, within the wardrobe's capacity, each with its open photo job.
  */
-export async function addStarterPieces(
-  drafts: GarmentDraft[],
+export async function addGarments(
+  entries: { draft: GarmentDraft; plan?: PhotoPlan }[],
   database = db,
 ): Promise<string[]> {
-  const now = new Date().toISOString()
-  const garments: Garment[] = drafts.map((draft) => ({
-    ...draft,
-    id: crypto.randomUUID(),
-    createdAt: now,
-    updatedAt: now,
-  }))
-  await database.transaction('rw', database.garments, async () => {
-    assertWardrobeCapacity([
-      ...(await database.garments.toArray()),
-      ...garments,
-    ])
-    await database.garments.bulkAdd(garments)
-  })
+  const start = Date.now()
+  // One after another by a millisecond, so the wardrobe keeps their order.
+  const garments = entries.map(({ draft }, index) =>
+    cleanGarment(
+      draft,
+      crypto.randomUUID(),
+      new Date(start + index).toISOString(),
+    ),
+  )
+  const jobs = garments.flatMap(
+    (garment, index) => createPhotoJob(garment, entries[index].plan) ?? [],
+  )
+  await database.transaction(
+    'rw',
+    database.garments,
+    database.photoJobs,
+    async () => {
+      assertWardrobeCapacity([
+        ...(await database.garments.toArray()),
+        ...garments,
+      ])
+      await database.garments.bulkAdd(garments)
+      if (jobs.length) await database.photoJobs.bulkPut(jobs)
+    },
+  )
   return garments.map((item) => item.id)
+}
+/** The first start: the picked pieces, optionally with a plan for all. */
+export const addStarterPieces = (
+  drafts: GarmentDraft[],
+  database = db,
+  plan?: PhotoPlan,
+) =>
+  addGarments(
+    drafts.map((draft) => ({ draft, plan })),
+    database,
+  )
+/** Pieces to combine: without those whose category is still a guess. */
+export async function sortedGarments(database = db): Promise<Garment[]> {
+  const jobs = await database.photoJobs.toArray()
+  const open = new Set(jobs.filter(isUnsorted).map((job) => job.id))
+  const items = await database.garments.toArray()
+  return open.size ? items.filter((item) => !open.has(item.id)) : items
+}
+/** Part of an outfit, a rating or today's choice. */
+export async function garmentInUse(id: string, database = db) {
+  const today = (await database.preferences.get('personal'))?.dailySelection
+  return (
+    !!today?.garmentIds.includes(id) ||
+    (await database.outfits.where('garmentIds').equals(id).count()) > 0 ||
+    (await database.feedback.where('garmentIds').equals(id).count()) > 0
+  )
 }
 /**
  * Undo for a piece that was just added (e.g. from the search). Only while no
@@ -585,23 +671,16 @@ export async function undoAddedGarment(
       database.outfits,
       database.feedback,
       database.preferences,
+      database.photoJobs,
     ],
     async () => {
       if (!(await database.garments.get(id))) return
-      const today = (await database.preferences.get('personal'))?.dailySelection
-      const used =
-        (await database.outfits
-          .filter((outfit) => outfit.garmentIds.includes(id))
-          .count()) +
-        (await database.feedback
-          .filter((entry) => entry.garmentIds.includes(id))
-          .count()) +
-        (today?.garmentIds.includes(id) ? 1 : 0)
-      if (used)
+      if (await garmentInUse(id, database))
         throw new UserFacingError(
           'Das Stück wird schon in einem Outfit verwendet. Du kannst es im Profil aussortieren.',
         )
       await database.garments.delete(id)
+      await database.photoJobs.delete(id)
     },
   )
 }

@@ -1,4 +1,4 @@
-import { db, saveOutfit } from './db'
+import { db, saveOutfit, sortedGarments } from './db'
 import { DEFAULT_PREFERENCES } from './outfit-model'
 import { localDay } from './calendar'
 import { weatherFresh } from './weather'
@@ -16,7 +16,7 @@ import {
 
 export async function readChatData(database = db): Promise<ChatData> {
   return database.transaction('r', database.tables, async () => ({
-    garments: await database.garments.toArray(),
+    garments: await sortedGarments(database),
     preferences:
       (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
     feedback: await database.feedback.toArray(),

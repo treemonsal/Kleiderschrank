@@ -6,31 +6,22 @@ export function BackgroundRemoval({
   photo,
   cutout,
   onChoose,
-  onBusy,
 }: {
   photo: Blob
   cutout?: Blob
   onChoose: (blob?: Blob) => void
-  onBusy: (busy: boolean) => void
 }) {
   const [preview, setPreview] = useState<Blob>()
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const controller = useRef<AbortController | null>(null)
-  useEffect(
-    () => () => {
-      controller.current?.abort()
-      onBusy(false)
-    },
-    [onBusy],
-  )
+  useEffect(() => () => controller.current?.abort(), [])
   async function start() {
     setError('')
     setPreview(undefined)
     setStatus('Die lokale KI wird vorbereitet …')
     const next = new AbortController()
     controller.current = next
-    onBusy(true)
     try {
       const { removePhotoBackground } = await import('./background-removal')
       const raw = await removePhotoBackground(photo, next.signal, setStatus)
@@ -51,7 +42,6 @@ export function BackgroundRemoval({
       if (controller.current === next) {
         controller.current = null
         setStatus('')
-        onBusy(false)
       }
     }
   }

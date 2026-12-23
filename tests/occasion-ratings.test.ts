@@ -216,7 +216,7 @@ describe('Bestehende Daten werden übernommen', () => {
     const db = new WardrobeDatabase(name)
     open.push(db)
     await db.open()
-    expect(db.verno).toBe(7)
+    expect(db.verno).toBe(8)
     expect(
       (await db.feedback.toArray()).map((entry) => entry.id).sort(),
     ).toEqual([feedbackKey(ids, 'Büro'), outfitKey(['hemd', 'hose'])].sort())

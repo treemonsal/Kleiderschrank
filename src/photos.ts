@@ -36,6 +36,23 @@ export async function preparePhoto(file: File): Promise<Blob> {
     )
   if (!file.type.startsWith('image/'))
     throw new Error('Bitte wähle eine Bilddatei aus.')
+  return scaledJpeg(file, 1600, 0.86)
+}
+/** A smaller copy to send; the photo itself when it cannot get smaller. */
+export async function shrinkPhoto(photo: Blob, max: number): Promise<Blob> {
+  if (typeof document === 'undefined') return photo
+  try {
+    const small = await scaledJpeg(photo, max, 0.86)
+    return small.size < photo.size ? small : photo
+  } catch {
+    return photo
+  }
+}
+async function scaledJpeg(
+  file: Blob,
+  max: number,
+  quality: number,
+): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -51,7 +68,7 @@ export async function preparePhoto(file: File): Promise<Blob> {
     })
     const scale = Math.min(
       1,
-      1600 / Math.max(image.naturalWidth, image.naturalHeight),
+      max / Math.max(image.naturalWidth, image.naturalHeight),
     )
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
@@ -71,7 +88,7 @@ export async function preparePhoto(file: File): Promise<Blob> {
             ? resolve(blob)
             : reject(new Error('Das Foto konnte nicht verarbeitet werden.')),
         'image/jpeg',
-        0.86,
+        quality,
       ),
     )
   } finally {

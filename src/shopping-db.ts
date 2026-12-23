@@ -1,4 +1,4 @@
-import { db, updatePreferences } from './db'
+import { db, sortedGarments, updatePreferences } from './db'
 import { DEFAULT_PREFERENCES } from './outfit-model'
 import {
   parseShoppingPreferences,
@@ -15,9 +15,10 @@ export async function readShoppingData(database = db): Promise<ShoppingData> {
       database.feedback,
       database.outfits,
       database.calendar,
+      database.photoJobs,
     ],
     async () => ({
-      garments: await database.garments.toArray(),
+      garments: await sortedGarments(database),
       preferences:
         (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
       feedback: await database.feedback.toArray(),
