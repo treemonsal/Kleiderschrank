@@ -1,4 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -37,7 +45,7 @@ import {
 import { CATEGORIES, filterGarments, type Garment } from './model'
 import { keepPhotoIdentity } from './photo-identity'
 import { PairingSuggestions } from './PairingSuggestions'
-import { EmptyIllustration } from './EmptyIllustration'
+import { Knopf } from './Knopf'
 import { DailyOutfit } from './DailyOutfit'
 import { LaundryIcon, useTapMotion } from './motion'
 import { localDay, shiftDay } from './calendar'
@@ -48,6 +56,9 @@ import { ErrorMessage, GarmentCard, GarmentPicture, Sheet } from './ui'
 import { useStylistInbox } from './stylist-inbox'
 import { carriesImage, imagesFromDrop, imagesFromPaste } from './image-drop'
 import { useDriveSync, useGoogleSession } from './DriveSync'
+import type { PhotoState } from './photo-plan'
+import { stopPhotoJob } from './photo-queue'
+import { usePhotoJobs } from './usePhotoJobs'
 import { WARMTH_LABELS } from './warmth'
 import { TOP_LAYER_LABELS, topLayer } from './layers'
 import { searchEndpoint } from './product-search'
@@ -151,11 +162,13 @@ function Home({
 
 function Wardrobe({
   items,
+  photos,
   wear,
   onAdd,
   onOpen,
 }: {
   items: Garment[]
+  photos: Map<string, PhotoState>
   wear: Map<string, WearStats>
   onAdd: () => void
   onOpen: (id: string) => void
@@ -256,6 +269,7 @@ function Wardrobe({
             <GarmentCard
               key={item.id}
               item={item}
+              photo={photos.get(item.id)}
               worn={wear.get(item.id)?.count ?? 0}
               onOpen={() => onOpen(item.id)}
               onMenu={() => {
@@ -268,7 +282,7 @@ function Wardrobe({
         </div>
       ) : (
         <div className="closet-empty">
-          {!hasFilters && <EmptyIllustration />}
+          <Knopf mood={hasFilters ? 'calm' : 'happy'} size={112} />
           <h2>{hasFilters ? 'Hier liegt gerade nichts.' : 'Noch leer'}</h2>
           {!hasFilters && (
             <button className="button primary" onClick={onAdd}>
@@ -348,6 +362,7 @@ function Wardrobe({
 function Detail({
   item,
   items,
+  preparing,
   wear,
   onOpen,
   onClose,
@@ -358,6 +373,8 @@ function Detail({
 }: {
   item: Garment
   items: Garment[]
+  /** The background already works on this photo. */
+  preparing: boolean
   wear?: WearStats
   onOpen: (id: string) => void
   onClose: () => void
@@ -369,7 +386,8 @@ function Detail({
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [cutting, setCutting] = useState(false)
+  const [recutting, setCutting] = useState(false)
+  const cutting = recutting || preparing
   const cutWork = useRef<AbortController | null>(null)
   // Closing the piece stops a running cut-out.
   useEffect(() => () => cutWork.current?.abort(), [])
@@ -581,6 +599,7 @@ function Detail({
                   setBusy(true)
                   try {
                     await deleteGarment(item.id)
+                    stopPhotoJob(item.id)
                     onDeleted()
                   } catch (err) {
                     setError(storageError(err))
@@ -640,6 +659,7 @@ function Detail({
 /** The profile: who, how much, and every piece; like Fits, our own data. */
 function Profile({
   items,
+  photos,
   wear,
   name,
   picture,
@@ -652,6 +672,7 @@ function Profile({
   saved,
 }: {
   items: Garment[]
+  photos: Map<string, PhotoState>
   wear: Map<string, WearStats>
   name: string
   /** Own picture or the Google one; initials without. */
@@ -742,7 +763,13 @@ function Profile({
         </button>
       </div>
       {tab === 'clothes' ? (
-        <Wardrobe items={items} wear={wear} onAdd={onAdd} onOpen={onOpen} />
+        <Wardrobe
+          items={items}
+          photos={photos}
+          wear={wear}
+          onAdd={onAdd}
+          onOpen={onOpen}
+        />
       ) : (
         saved
       )}
@@ -818,6 +845,13 @@ export default function App() {
     error?: boolean
   } | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
+  const photoJobs = usePhotoJobs(!offline)
+  // Without a category yet (recognition is still busy) a piece stays out of
+  // outfits: a shoe must never stand in for a top.
+  const ready = useMemo(() => {
+    const sorted = items?.filter((item) => !photoJobs.unsorted.has(item.id))
+    return sorted?.length ? sorted : (items ?? [])
+  }, [items, photoJobs])
   const [updateError, setUpdateError] = useState('')
   const scrollPositions = useRef<Partial<Record<View, number>>>({})
   const cancelScroll = useRef<(() => void) | undefined>(undefined)
@@ -933,24 +967,29 @@ export default function App() {
     // Journal and settings slide in from the right and back out, like an
     // iOS navigation stack; the tabs themselves switch at once, as on iOS.
     const pushed = (v: View) => v === 'journal' || v === 'settings'
-    const direction =
-      view === 'wardrobe' && pushed(next)
-        ? 'push'
-        : pushed(view) && next === 'wardrobe'
-          ? 'pop'
-          : null
+    const slides =
+      (view === 'wardrobe' && pushed(next)) ||
+      (pushed(view) && next === 'wardrobe')
     const transition = (
       document as Document & {
         startViewTransition?: (update: () => void) => unknown
       }
     ).startViewTransition
     if (
-      !direction ||
+      !slides ||
       !transition ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return go()
-    document.documentElement.dataset.nav = direction
+    // The page slides between header and tab bar, never over them.
+    const { style } = document.documentElement
+    const edge = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect()
+    style.setProperty('--page-top', `${edge('.app-header')?.bottom ?? 0}px`)
+    style.setProperty(
+      '--page-bottom',
+      `${innerHeight - (edge('.bottom-nav')?.top ?? innerHeight)}px`,
+    )
     transition.call(document, go)
   }
   // Swipe from the left edge goes back from journal and settings.
@@ -1085,7 +1124,7 @@ export default function App() {
           </button>
         </div>
       )}
-      <main id="main-content" key={view} tabIndex={-1}>
+      <main id="main-content" key={view} data-view={view} tabIndex={-1}>
         {wardrobe?.failed ? (
           <section
             className="storage-failure"
@@ -1116,7 +1155,7 @@ export default function App() {
           </div>
         ) : view === 'home' ? (
           <Home
-            items={items}
+            items={ready}
             onAdd={() => setEditor('new')}
             onOpen={setSelectedId}
             onOutfits={() => setComposing(true)}
@@ -1125,6 +1164,7 @@ export default function App() {
         ) : view === 'wardrobe' ? (
           <Profile
             items={items}
+            photos={photoJobs.states}
             wear={wear}
             name={displayName}
             picture={profilePicture}
@@ -1133,7 +1173,14 @@ export default function App() {
               wearData?.calendar.filter((entry) => entry.status === 'worn')
                 .length ?? 0
             }
-            onOpen={setSelectedId}
+            onOpen={(id) => {
+              // Nobody could tell the category: straight to where it is set.
+              const unclear =
+                photoJobs.states.get(id) === 'check' &&
+                items.find((item) => item.id === id)
+              if (unclear) setEditor(unclear)
+              else setSelectedId(id)
+            }}
             onAdd={() => setAdding(true)}
             onEditName={() => setNaming(true)}
             onStyle={() =>
@@ -1214,7 +1261,7 @@ export default function App() {
           <div id="more-looks">
             <Suspense fallback={<Loading />}>
               <OutfitView
-                items={items}
+                items={ready}
                 mode="compose"
                 onAdd={() => {
                   setComposing(false)
@@ -1270,7 +1317,8 @@ export default function App() {
         <Detail
           key={selected.id}
           item={selected}
-          items={items ?? []}
+          items={ready}
+          preparing={photoJobs.states.get(selected.id) === 'working'}
           wear={wear.get(selected.id)}
           onOpen={setSelectedId}
           onClose={() => setSelectedId(null)}
@@ -1347,6 +1395,7 @@ export default function App() {
             onClose={() => setBatch(null)}
             onSaved={(count) => {
               setBatch(null)
+              if (view !== 'wardrobe') navigate('wardrobe')
               notify(
                 count === 1
                   ? '1 Stück gespeichert.'

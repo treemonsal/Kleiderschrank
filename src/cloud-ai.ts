@@ -19,7 +19,10 @@ export interface AIResult {
   attributes?: PhotoAttributes
   cutout?: Blob
   warnings: string[]
+  /** Why a step failed; an error thrown for all steps has it as `cause`. */
+  problems?: PhotoProblems
 }
+export type PhotoProblems = Partial<Record<'attributes' | 'cutout', unknown>>
 /** A finished step handed over before the other one is done. */
 export type AIPartial = Partial<Pick<AIResult, 'attributes' | 'cutout'>>
 export const AI_CONNECTION_KEY = 'mystyle-photo-ai'

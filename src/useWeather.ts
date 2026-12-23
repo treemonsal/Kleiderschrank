@@ -34,6 +34,19 @@ export function useSavedWeatherRefresh(online: boolean) {
   )
   const now = useClock()
   const attempted = useRef(new Set<string>())
+  // The phone often wakes before its connection does: a failed refresh gets
+  // another chance when the app comes to the front again.
+  const failed = useRef(false)
+  const [wake, setWake] = useState(0)
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState !== 'visible' || !failed.current) return
+      failed.current = false
+      setWake((count) => count + 1)
+    }
+    document.addEventListener('visibilitychange', retry)
+    return () => document.removeEventListener('visibilitychange', retry)
+  }, [])
   const cache = snapshot?.cache
   const enabled = snapshot?.enabled
   useEffect(() => {
@@ -64,7 +77,8 @@ export function useSavedWeatherRefresh(online: boolean) {
         })
       })
       .catch(() => {
-        /* Cached forecast remains visible, marked as stale. */
+        // Cached forecast remains visible, marked as stale.
+        if (!controller.signal.aborted) failed.current = true
       })
     return () => {
       controller.abort()
@@ -80,5 +94,6 @@ export function useSavedWeatherRefresh(online: boolean) {
     !!cache &&
       (!weatherFresh(cache.report, now) || !weatherForToday(cache, now)),
     localDay(new Date(now)),
+    wake,
   ])
 }

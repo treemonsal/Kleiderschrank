@@ -45,12 +45,19 @@ const NAME_FORMALITY: [RegExp, number][] = [
     /hemd|bluse|stoffhose|bügelfalte|loafer|mokassin|chelsea|rollkragen|cardigan|chino|polo/i,
     1,
   ],
+  [/sandal|pantolette|schlappen|birkenstock/i, -1],
+  [/sneaker|jeans|t-?shirt|parka|regenjacke/i, 0],
 ]
 
+const SHORTS = /shorts\b|kurze? (hose|jeans|chino)|bermuda/i
+
+const levelByName = new Map<string, number | undefined>()
 function nameFormality(name: string): number | undefined {
-  for (const [pattern, level] of NAME_FORMALITY)
-    if (pattern.test(name)) return level
-  return undefined
+  if (levelByName.has(name)) return levelByName.get(name)
+  if (levelByName.size > 2000) levelByName.clear()
+  const level = NAME_FORMALITY.find(([pattern]) => pattern.test(name))?.[1]
+  levelByName.set(name, level)
+  return level
 }
 
 /** Dress code of a piece: its recorded styles, else clear words in its name. */
@@ -70,12 +77,9 @@ export function tooCasualFor(
   item: Pick<Garment, 'styles'> & { name?: string },
   occasion: Occasion,
 ): boolean {
+  if (occasion !== 'Büro' && occasion !== 'Abend') return false
   const level = formality(item)
-  return (
-    (occasion === 'Büro' || occasion === 'Abend') &&
-    level !== undefined &&
-    level <= -1.5
-  )
+  return (level !== undefined && level <= -1.5) || SHORTS.test(item.name ?? '')
 }
 
 function outside(level: number, occasion: Occasion) {
@@ -124,6 +128,69 @@ export function occasionLookScore(
   return { score }
 }
 
+const BOOTS = /stiefel|\bboots?\b/i
+const MID_TOP = /pull|hoodie|sweat|strick|cardigan/i
+
+/**
+ * Shoes have to go with what is above them: no running shoes under suit
+ * trousers, no leather shoes under joggers, no boots with shorts, and no
+ * hoodie over suit trousers. Belt and shoes look right in the same colour.
+ */
+export function outfitTone(
+  items: (Pick<Garment, 'styles' | 'category' | 'color'> & {
+    name?: string
+  })[],
+  occasion?: Occasion,
+): { score: number; note?: string } {
+  const relaxed = occasion === 'Freizeit' || occasion === 'Alltag'
+  const shoe = items.find((item) => item.category === 'Schuhe')
+  const below = items.find(
+    (item) => item.category === 'Hosen' || item.category === 'Kleider',
+  )
+  if (!shoe || !below) return { score: 0 }
+  let score = 0
+  let note: string | undefined
+  const a = formality(shoe),
+    b = formality(below)
+  if (a !== undefined && b !== undefined) {
+    const gap = Math.abs(a - b)
+    if (gap >= 2) {
+      score -= gap >= 3 ? 3 : 2
+      note = `${shoe.name ?? 'Der Schuh'} passt vom Stil her nicht ganz zu ${below.name ?? 'dieser Hose'}.`
+    } else if (gap <= 1) score += 0.4
+  }
+  const above = items.filter((item) => item.category === 'Oberteile')
+  const top = above.find((item) => MID_TOP.test(item.name ?? '')) ?? above[0]
+  const c = top && formality(top)
+  if (b !== undefined && c !== undefined && Math.abs(b - c) >= 2.5) {
+    // Everyday looks know no dress code: a hint, not a ban.
+    score -= relaxed ? 0.8 : 2
+    note ??= `${top.name ?? 'Das Oberteil'} und ${below.name ?? 'die Hose'} liegen im Stil weit auseinander.`
+  }
+  if (BOOTS.test(shoe.name ?? '') && SHORTS.test(below.name ?? '')) score -= 1.5
+  if (
+    (shoe.color === 'Braun' && below.color === 'Schwarz') ||
+    (shoe.color === 'Schwarz' && below.color === 'Braun')
+  )
+    score -= 0.7
+  const belt = items.find(
+    (item) =>
+      item.category === 'Accessoires' &&
+      /gürtel|guertel|belt/i.test(item.name ?? ''),
+  )
+  if (belt?.color && shoe.color) {
+    if (belt.color === shoe.color) {
+      score += 0.6
+      note ??= `Gürtel und Schuhe sind beide ${shoe.color}.`
+    } else if (
+      ['Schwarz', 'Braun'].includes(belt.color) &&
+      ['Schwarz', 'Braun'].includes(shoe.color)
+    )
+      score -= 1
+  }
+  return { score, note }
+}
+
 /** Season of a day: from the forecast if there is one, else from the date. */
 export function seasonFor(day: string, weather?: WeatherDay): Season {
   if (weather) {
@@ -159,12 +226,13 @@ export function patternHarmony(
   const patterned = items.filter((item) => item.secondaryColors?.length)
   let score = 0
   let note: string | undefined
-  if (patterned.length >= 2) {
-    score -= 1.5
-    note =
-      'Zwei gemusterte oder mehrfarbige Stücke konkurrieren; eines reicht meist.'
-  }
-  for (const piece of items.filter((item) => item.secondaryColors?.length)) {
+  if (patterned.length >= 2)
+    // A shared colour does not make up for two patterns side by side.
+    return {
+      score: -2.5 * (patterned.length - 1),
+      note: 'Zwei gemusterte oder mehrfarbige Stücke konkurrieren; eines reicht meist.',
+    }
+  for (const piece of patterned) {
     const echo = items.find(
       (other) =>
         other !== piece &&

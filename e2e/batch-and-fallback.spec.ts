@@ -89,17 +89,18 @@ test('Mehrere Fotos auf einmal: jedes wird analysiert, freigestellt und gemeinsa
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('heading', { name: '3 Fotos' })).toBeVisible()
   const save = sheet.getByRole('button', { name: 'Alle speichern (3)' })
-  await expect(save).toBeEnabled({ timeout: 20000 })
-  const names = await sheet
-    .getByRole('textbox', { name: 'Name' })
-    .evaluateAll((inputs) =>
-      inputs.map((input) => (input as HTMLInputElement).value),
-    )
-  expect(names.sort()).toEqual([
-    'Blaues Hemd',
-    'Dunkle Jeans',
-    'Weisse Sneaker',
-  ])
+  // Saving never waits for the AI; this test does, to see its answers.
+  await expect(save).toBeEnabled()
+  const names = () =>
+    sheet
+      .getByRole('textbox', { name: 'Name' })
+      .evaluateAll((inputs) =>
+        inputs.map((input) => (input as HTMLInputElement).value).sort(),
+      )
+  await expect
+    .poll(names, { timeout: 20000 })
+    .toEqual(['Blaues Hemd', 'Dunkle Jeans', 'Weisse Sneaker'])
+  await expect(sheet.locator('.batch-item.done')).toHaveCount(3)
   await sheet
     .getByRole('textbox', { name: 'Name' })
     .first()

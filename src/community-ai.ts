@@ -2,9 +2,10 @@ import {
   parseAttributes,
   type AIPartial,
   type AIResult,
+  type PhotoProblems,
   type PhotoTask,
 } from './cloud-ai'
-import { blobToDataURL, validateBackupPhotos } from './photos'
+import { blobToDataURL, shrinkPhoto, validateBackupPhotos } from './photos'
 import { AIProviderError, providerError, describeAIProblem } from './ai-errors'
 import { askVision, fallbackDisabled } from './ai-router'
 import { runPhotoSteps } from './photo-steps'
@@ -243,7 +244,9 @@ export function cutoutAsset(value: unknown): string {
 }
 async function removeBackground(photo: Blob, signal: AbortSignal) {
   const form = new FormData()
-  form.append('files', photo, 'garment.jpg')
+  // Every cut-out ends up at most this large (tidy-cutout.ts): sending more
+  // only costs time, above all for the PNG on its way back.
+  form.append('files', await shrinkPhoto(photo, 1024), 'garment.jpg')
   const files = await json(
     await fetchService(`${CUTOUT_HOST}/gradio_api/upload`, {
       ...options,
@@ -318,19 +321,25 @@ export async function analyzeCommunityPhoto(
   if (signal.aborted)
     throw new DOMException('Analyse abgebrochen.', 'AbortError')
   const warnings: string[] = []
-  if (attributes.status === 'rejected')
+  const problems: PhotoProblems = {}
+  if (attributes.status === 'rejected') {
+    problems.attributes = attributes.reason
     warnings.push(describeAIProblem('Bilderkennung', attributes.reason))
-  if (cutout.status === 'rejected')
+  }
+  if (cutout.status === 'rejected') {
+    problems.cutout = cutout.reason
     warnings.push(describeAIProblem('Freistellung', cutout.reason))
+  }
   if (
     (task === 'cutout' || attributes.status === 'rejected') &&
     (task === 'attributes' || cutout.status === 'rejected')
   )
-    throw new Error(warnings.join(' '))
+    throw new Error(warnings.join(' '), { cause: problems })
   return {
     attributes:
       attributes.status === 'fulfilled' ? attributes.value : undefined,
     cutout: cutout.status === 'fulfilled' ? cutout.value : undefined,
     warnings,
+    problems,
   }
 }

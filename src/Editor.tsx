@@ -17,14 +17,43 @@ import {
   type GarmentDraft,
 } from './model'
 import { preparePhoto } from './photos'
-import { saveGarment, storageError } from './db'
+import { db, saveGarment, storageError } from './db'
+import { haptic } from './haptics'
+import { adoptPhotoRun, holdPhotoJob, resumePhotoJobs } from './photo-queue'
+import { openAfterRun } from './photo-jobs'
+import {
+  AUTO_FIELDS,
+  defaultName,
+  isAutoField,
+  PHOTO_STEPS,
+  type AutoField,
+  type PhotoJob,
+  type PhotoPlan,
+  type PhotoStep,
+} from './photo-plan'
+import type { PhotoRun } from './photo-run'
 import { ErrorMessage, PhotoImage, Sheet } from './ui'
 import { PhotoColorPicker } from './PhotoColorPicker'
 import { BackgroundRemoval } from './BackgroundRemoval'
 import { PhotoAssistant } from './PhotoAssistant'
-import type { PhotoAttributes } from './cloud-ai'
+import { readAIConnection, type PhotoAttributes } from './cloud-ai'
 import { WARMTH_LABELS } from './warmth'
 import { TOP_LAYERS, TOP_LAYER_LABELS, topLayer } from './layers'
+
+const BLANK: GarmentDraft = {
+  name: '',
+  category: 'Oberteile',
+  color: '',
+  brand: '',
+  seasons: [],
+  styles: [],
+  notes: '',
+  favorite: false,
+}
+const isEmpty = (value: unknown) =>
+  value === undefined ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0)
 
 export function Editor({
   item,
@@ -42,41 +71,74 @@ export function Editor({
   incoming?: { files: File[]; key: number }
 }) {
   const [draft, setDraft] = useState<GarmentDraft>(() =>
-    item
-      ? { ...item }
-      : {
-          name: '',
-          category: 'Oberteile',
-          color: '',
-          brand: '',
-          seasons: [],
-          styles: [],
-          notes: '',
-          favorite: false,
-        },
+    item ? { ...item } : BLANK,
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [processing, setProcessing] = useState(false)
-  const [assisting, setAssisting] = useState(false)
   const [onlineBusy, setOnlineBusy] = useState(false)
   const [recognized, setRecognized] = useState(false)
   const [dirty, setDirty] = useState(false)
   // Only photos picked in this session start the AI automatically.
   const [freshPhoto, setFreshPhoto] = useState(false)
   const [photoRevision, setPhotoRevision] = useState(0)
+  // Steps of the free AI whose result is not in this form yet. Saving hands
+  // them to the background, so nobody waits for them.
+  const [pending, setPending] = useState<PhotoStep[]>([])
+  const run = useRef<PhotoRun | null>(null)
+  // Steps whose result this form already has for its photo.
+  const received = useRef(new Set<PhotoStep>())
+  // What the person entered here is never filled in by the AI later.
+  const touched = useRef(new Set<AutoField>())
+  // The saved state this form started from, always together with the draft.
+  const [base, setBase] = useState(item)
+  const openJob = useRef<PhotoJob | undefined>(undefined)
+  const loaded = useRef<Promise<void>>(Promise.resolve())
+  const [storedCount, setStoredCount] = useState(0)
+  const nextCamera = useRef<HTMLInputElement>(null)
+  const storing = useRef<Promise<boolean>>(Promise.resolve(false))
   const library = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
-  const name = useRef<HTMLInputElement>(null)
   const photo = draft.cutout ?? draft.photo
   const canPaste = typeof navigator.clipboard?.read === 'function'
   function update<K extends keyof GarmentDraft>(
     key: K,
     value: GarmentDraft[K],
   ) {
+    if (isAutoField(key)) touched.current.add(key)
     setDraft((previous) => ({ ...previous, [key]: value }))
     setDirty(true)
   }
+  const finished = (step: PhotoStep) => {
+    received.current.add(step)
+    setPending((previous) => previous.filter((item) => item !== step))
+  }
+  // Results for a piece that is open here wait until this form is done, and
+  // the form starts from what was filled in up to now.
+  useEffect(() => {
+    if (!item) return
+    const release = holdPhotoJob(item.id)
+    loaded.current = Promise.all([
+      db.garments.get(item.id),
+      db.photoJobs.get(item.id),
+    ]).then(
+      ([current, job]) => {
+        openJob.current = job
+        if (
+          !current ||
+          touched.current.size ||
+          current.updatedAt === item.updatedAt
+        )
+          return
+        setBase(current)
+        setDraft({ ...current })
+      },
+      () => {},
+    )
+    return release
+    // The form belongs to one piece for its whole life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   function receive(files: File[]) {
     if (files.length > 1 && onBatch && !item) onBatch(files)
     else void upload(files[0])
@@ -103,6 +165,8 @@ export function Editor({
       update('photo', await preparePhoto(file))
       update('cutout', undefined)
       setFreshPhoto(true)
+      received.current.clear()
+      setPending(readAIConnection()?.enabled ? [...PHOTO_STEPS] : [])
       setRecognized(false)
       setPhotoRevision((previous) => previous + 1)
     } catch (err) {
@@ -115,32 +179,97 @@ export function Editor({
       setProcessing(false)
     }
   }
+  /** What the free AI may still add after saving; never an own entry. */
+  function photoPlan(): PhotoPlan | undefined {
+    const job = openJob.current
+    const same = draft.photo === base?.photo ? job : undefined
+    const steps = PHOTO_STEPS.filter(
+      (step) =>
+        pending.includes(step) ||
+        (same?.steps.includes(step) && !received.current.has(step)),
+    )
+    if (!steps.length) return undefined
+    return {
+      steps,
+      open: AUTO_FIELDS.filter((key) => {
+        if (key === 'name' && !draft.name.trim()) return true
+        if (touched.current.has(key)) return false
+        // A piece that was there before keeps every detail it already has.
+        return !item || isEmpty(draft[key]) || (!!job && key in job.open)
+      }),
+      colorFromCutout: same?.colorFromCutout,
+    }
+  }
+  async function store(): Promise<boolean> {
+    const running = pending.length ? run.current : null
+    // From here on closing this form no longer stops the analysis.
+    if (running) running.kept = true
+    setBusy(true)
+    setError('')
+    try {
+      await loaded.current
+      const id = await saveGarment(
+        { ...draft, name: draft.name.trim() || defaultName(draft) },
+        base,
+        db,
+        photoPlan(),
+      )
+      if (running) void adoptPhotoRun(id, running)
+      else void resumePhotoJobs()
+      return true
+    } catch (err) {
+      if (running) running.kept = false
+      setError(storageError(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  /** Saves and goes straight back to the camera for the next piece. */
+  function storeAndNext() {
+    haptic()
+    // iOS opens the camera only inside the tap itself; saving runs meanwhile.
+    nextCamera.current?.click()
+    storing.current = store().then((stored) => {
+      if (stored) {
+        run.current = null
+        received.current.clear()
+        touched.current.clear()
+        setStoredCount((count) => count + 1)
+        setDraft(BLANK)
+        setPending([])
+        setFreshPhoto(false)
+        setRecognized(false)
+        setDirty(false)
+        setPhotoRevision((previous) => previous + 1)
+      }
+      return stored
+    })
+  }
+  // Leaving the camera without another photo: that was the last piece.
+  const allStored = useRef(onSaved)
+  allStored.current = onSaved
+  useEffect(() => {
+    const input = nextCamera.current
+    const cancel = () =>
+      void storing.current.then((stored) => stored && allStored.current())
+    input?.addEventListener('cancel', cancel)
+    return () => input?.removeEventListener('cancel', cancel)
+  }, [])
   return (
     <Sheet
       title={item ? 'Stück bearbeiten' : 'Neues Stück'}
-      eyebrow="Kleiderschrank"
+      eyebrow={storedCount ? `${storedCount} gespeichert` : 'Kleiderschrank'}
+      className="has-sheet-footer"
       onClose={onClose}
       dirty={dirty}
       closeDisabled={busy || processing}
     >
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
-          if (!draft.name.trim()) {
-            setError('Bitte gib deinem Stück einen Namen.')
-            name.current?.focus()
-            return
-          }
-          setBusy(true)
-          setError('')
-          try {
-            await saveGarment(draft, item)
-            onSaved()
-          } catch (err) {
-            setError(storageError(err))
-          } finally {
-            setBusy(false)
-          }
+          haptic()
+          void store().then((stored) => stored && onSaved())
         }}
       >
         <fieldset disabled={busy || processing} className="editor-fields">
@@ -207,6 +336,7 @@ export function Editor({
                 onClick={() => {
                   update('photo', undefined)
                   update('cutout', undefined)
+                  setPending([])
                   setRecognized(false)
                   setPhotoRevision((previous) => previous + 1)
                 }}
@@ -221,8 +351,22 @@ export function Editor({
               photo={draft.photo}
               onBusy={setOnlineBusy}
               autoStart={freshPhoto}
-              onChoose={(blob) => update('cutout', blob)}
+              onRun={(next) => {
+                run.current = next
+                setPending(next.steps)
+                void next.done.then(() => {
+                  // Stopped or hopeless steps end here; a busy service gets
+                  // its next chance after saving.
+                  if (run.current === next && !next.kept)
+                    setPending(openAfterRun(next))
+                })
+              }}
+              onChoose={(blob) => {
+                update('cutout', blob)
+                finished('cutout')
+              }}
               onAttributes={(values: PhotoAttributes) => {
+                finished('attributes')
                 const baseline = draft
                 setDraft((current) => {
                   if (current.photo !== baseline.photo) return current
@@ -249,7 +393,6 @@ export function Editor({
               photo={draft.photo}
               cutout={draft.cutout}
               onChoose={(blob) => update('cutout', blob)}
-              onBusy={setAssisting}
             />
           )}
           <input
@@ -286,11 +429,9 @@ export function Editor({
           <label className="field">
             Name
             <input
-              ref={name}
               autoComplete="off"
-              required
               maxLength={100}
-              placeholder="z. B. Mein weisses Leinenhemd"
+              placeholder={defaultName(draft)}
               value={draft.name}
               onChange={(e) => update('name', e.target.value)}
             />
@@ -512,23 +653,48 @@ export function Editor({
             />
           </label>
         </fieldset>
-        {error && <ErrorMessage>{error}</ErrorMessage>}
         <div className="sheet-footer">
-          <p className="micro-copy">
-            {!draft.name.trim() ? 'Nur der Name ist nötig.' : ''}
-          </p>
-          <button
-            className="button primary full"
-            type="submit"
-            disabled={busy || processing || assisting || onlineBusy}
-          >
-            {busy ? <LoaderCircle className="spin" size={18} /> : null}
-            {busy
-              ? 'Wird gespeichert …'
-              : item
-                ? 'Änderungen speichern'
-                : 'In den Kleiderschrank legen'}
-          </button>
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+          <div className="sheet-footer-row">
+            <button
+              className="button primary full"
+              type="submit"
+              disabled={busy || processing || (!item && !dirty)}
+            >
+              {busy ? <LoaderCircle className="spin" size={18} /> : null}
+              {busy
+                ? 'Wird gespeichert …'
+                : item
+                  ? 'Änderungen speichern'
+                  : 'In den Kleiderschrank legen'}
+            </button>
+            {!item && draft.photo && (
+              <button
+                className="icon-button save-next"
+                type="button"
+                aria-label="Speichern und nächstes Foto aufnehmen"
+                disabled={busy || processing}
+                onClick={storeAndNext}
+              >
+                <Camera size={22} strokeWidth={1.7} />
+              </button>
+            )}
+          </div>
+          <input
+            ref={nextCamera}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            aria-label="Foto für das nächste Stück"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              void storing.current.then((stored) => {
+                if (stored) void upload(file)
+              })
+            }}
+          />
         </div>
       </form>
     </Sheet>

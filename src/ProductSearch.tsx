@@ -1,22 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, LoaderCircle, Plus, Search } from 'lucide-react'
-import { analyzePhoto, readAIConnection } from './cloud-ai'
-import {
-  attachCutout,
-  db,
-  saveGarment,
-  storageError,
-  undoAddedGarment,
-} from './db'
+import { readAIConnection } from './cloud-ai'
+import { db, saveGarment, storageError, undoAddedGarment } from './db'
 import { haptic } from './haptics'
 import { preparePhoto } from './photos'
 import { readPhotoPixels } from './photo-color'
+import { photoJobSettled, stopPhotoJob } from './photo-queue'
 import {
   POPULAR_SEARCHES,
   SearchError,
   cleanTitle,
   colorFromText,
-  cutoutColor,
   dominantColor,
   fetchProductImage,
   guessBrand,
@@ -27,7 +21,7 @@ import {
 import { ErrorMessage, Sheet } from './ui'
 
 /** 'cutting': already in the wardrobe, the free AI is cutting it out. */
-type Status = 'adding' | 'cutting' | 'added' | 'kept'
+type Status = 'adding' | 'cutting' | 'later' | 'added' | 'kept'
 /** What was added, to check it at a glance, change it or take it back. */
 interface Added {
   id: string
@@ -102,59 +96,60 @@ export function ProductSearch({
       // a model in front of a brown wall.
       const named = colorFromText(result.title) || colorFromText(searched)
       const color = named || dominantColor(await readPhotoPixels(photo))
-      const id = await saveGarment({
-        name,
-        category,
-        color,
-        brand: guessBrand(result.title),
-        seasons: [],
-        styles: [],
-        notes: '',
-        favorite: false,
-        photo,
-      })
+      const cutting = !!readAIConnection()?.enabled
+      const id = await saveGarment(
+        {
+          name,
+          category,
+          color,
+          brand: guessBrand(result.title),
+          seasons: [],
+          styles: [],
+          notes: '',
+          favorite: false,
+          photo,
+        },
+        undefined,
+        db,
+        // Like a photo of your own: with the free AI on, the piece is cut
+        // out in the background, whether this sheet stays open or not.
+        // Without a named colour the cut-out decides: only the piece itself
+        // votes, not its background.
+        cutting
+          ? {
+              steps: ['cutout'],
+              open: named ? [] : ['color'],
+              colorFromCutout: !named,
+            }
+          : undefined,
+      )
       setAdded((current) => ({
         ...current,
         [result.image]: { id, category, color },
       }))
-      const connection = readAIConnection()
-      if (connection?.enabled && !signal.aborted) {
-        // Like a photo of your own: with the free AI on, the piece is cut
-        // out right away. The original stays if this fails or the piece
-        // was edited meanwhile.
+      if (cutting) {
         setStatus((current) => ({ ...current, [result.image]: 'cutting' }))
-        let cut = false
-        try {
-          const saved = await db.garments.get(id)
-          const { cutout } = await analyzePhoto(
-            photo,
-            connection,
-            signal,
-            'cutout',
-          )
-          if (saved && cutout) {
-            // Without a named colour the cut-out decides: only the piece
-            // itself votes, not its background.
-            const better = named
-              ? ''
-              : cutoutColor(await readPhotoPixels(cutout).catch(() => null))
-            cut = await attachCutout(id, saved.updatedAt, cutout, db, {
-              color: better || undefined,
-            })
-            if (cut && better)
-              setAdded((current) => ({
+        await photoJobSettled(id)
+        const piece = await db.garments.get(id)
+        // Taken back meanwhile, or the sheet is closed.
+        if (!piece || signal.aborted) return
+        setAdded((current) =>
+          current[result.image]?.id === id
+            ? {
                 ...current,
-                [result.image]: { id, category, color: better },
-              }))
-          }
-        } catch {
-          // Keeps the shop photo; the note below says so.
-        }
-        if (!signal.aborted)
-          setStatus((current) => ({
-            ...current,
-            [result.image]: cut ? 'added' : 'kept',
-          }))
+                [result.image]: {
+                  id,
+                  category: piece.category,
+                  color: piece.color,
+                },
+              }
+            : current,
+        )
+        const later = !piece.cutout && (await db.photoJobs.get(id))
+        setStatus((current) => ({
+          ...current,
+          [result.image]: piece.cutout ? 'added' : later ? 'later' : 'kept',
+        }))
         return
       }
       if (!signal.aborted)
@@ -175,6 +170,7 @@ export function ProductSearch({
     setError('')
     try {
       await undoAddedGarment(piece.id)
+      stopPhotoJob(piece.id)
       setAdded(({ [result.image]: _gone, ...rest }) => rest)
       setStatus(({ [result.image]: _gone, ...rest }) => rest)
     } catch (caught) {
@@ -237,8 +233,7 @@ export function ProductSearch({
           {results.map((result) => {
             const name = cleanTitle(result.title, searched)
             const state = status[result.image]
-            const inside =
-              state === 'added' || state === 'kept' || state === 'cutting'
+            const inside = !!state && state !== 'adding'
             return (
               <li key={result.image}>
                 <img
@@ -272,9 +267,11 @@ export function ProductSearch({
                       ? 'Drin'
                       : 'Hinzufügen'}
                 </button>
-                {state === 'kept' && (
+                {(state === 'kept' || state === 'later') && (
                   <span className="product-source" role="status">
-                    Freistellen hat nicht geklappt, das Shopfoto bleibt.
+                    {state === 'kept'
+                      ? 'Freistellen hat nicht geklappt, das Shopfoto bleibt.'
+                      : 'Wird später freigestellt.'}
                   </span>
                 )}
                 {added[result.image] && state !== 'adding' && (
@@ -286,7 +283,6 @@ export function ProductSearch({
                     </span>
                     <button
                       className="text-button"
-                      disabled={state === 'cutting'}
                       aria-label={`${name}: Angaben ändern`}
                       onClick={() => onEdit(added[result.image].id)}
                     >
@@ -294,7 +290,6 @@ export function ProductSearch({
                     </button>
                     <button
                       className="text-button"
-                      disabled={state === 'cutting'}
                       aria-label={`${name}: Hinzufügen rückgängig`}
                       onClick={() => void undo(result)}
                     >

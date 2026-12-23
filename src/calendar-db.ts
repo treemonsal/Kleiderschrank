@@ -228,14 +228,31 @@ export async function markWorn(
 export async function undoWorn(undo: WornUndo, database = db): Promise<void> {
   await database.transaction(
     'rw',
-    [database.garments, database.outfits, database.calendar],
+    [
+      database.garments,
+      database.outfits,
+      database.calendar,
+      database.syncState,
+    ],
     async () => {
       const entry = await database.calendar.get(undo.day)
       if (entry?.updatedAt !== undo.entryUpdatedAt)
         throw new UserFacingError(
           'Der Tag wurde inzwischen geändert. Prüfe ihn im Journal.',
         )
-      if (undo.previous) await database.calendar.put(undo.previous)
+      // With Google sync the worn day may already be in Drive, and the older
+      // entry would lose against it: taking back counts as a new edit.
+      if (undo.previous)
+        await database.calendar.put(
+          (await database.syncState.count())
+            ? {
+                ...undo.previous,
+                updatedAt: new Date(
+                  Math.max(Date.now(), Date.parse(undo.entryUpdatedAt) + 1),
+                ).toISOString(),
+              }
+            : undo.previous,
+        )
       else await database.calendar.delete(undo.day)
       for (const { id, updatedAt } of undo.washed) {
         const piece = await database.garments.get(id)

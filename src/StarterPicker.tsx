@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
-import { cutOutLater } from './background-cutout'
-import { addStarterPieces, storageError } from './db'
+import { readAIConnection } from './cloud-ai'
+import { addStarterPieces, db, storageError } from './db'
+import { resumePhotoJobs } from './photo-queue'
 import { preparePhoto } from './photos'
 import { fetchProductImage, searchEndpoint } from './product-search'
 import { googleClientId, startGoogleSignIn } from './google-auth'
@@ -185,8 +186,14 @@ export function StarterPicker({
           },
         ),
       )
-      const ids = await addStarterPieces(drafts)
-      void cutOutLater(ids)
+      await addStarterPieces(
+        drafts,
+        db,
+        readAIConnection()?.enabled
+          ? { steps: ['cutout'], open: [] }
+          : undefined,
+      )
+      void resumePhotoJobs()
       notify(
         drafts.length === 1
           ? 'Ein Stück liegt im Kleiderschrank.'

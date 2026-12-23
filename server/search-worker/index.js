@@ -13,6 +13,7 @@ export const ALLOWED_ORIGINS = [
   'http://127.0.0.1:4173',
 ]
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+const MAX_REDIRECTS = 5
 const MAX_RESULTS = 24
 
 function headers(origin, extra = {}) {
@@ -59,15 +60,57 @@ export function allowedImageUrl(value) {
   } catch {
     return false
   }
+  // „localhost.“ with a trailing dot is the same host as „localhost“.
+  const host = url.hostname.replace(/\.$/, '')
   return (
     url.protocol === 'https:' &&
     !url.username &&
     !url.password &&
-    url.hostname.includes('.') &&
-    !/^[\d.]+$/.test(url.hostname) &&
-    !url.hostname.includes(':') &&
-    !/(^|\.)(localhost|local|internal)$/.test(url.hostname)
+    host.includes('.') &&
+    !/^[\d.]+$/.test(host) &&
+    !host.includes(':') &&
+    !/(^|\.)(localhost|local|internal)$/.test(host)
   )
+}
+
+/** Follows redirects itself: every stop has to be a public address, too. */
+async function fetchImage(target, fetcher) {
+  for (let stop = 0; stop <= MAX_REDIRECTS; stop++) {
+    if (!allowedImageUrl(target)) return undefined
+    const response = await fetcher(target, {
+      headers: { Accept: 'image/*' },
+      redirect: 'manual',
+    })
+    const next = response.headers.get('Location')
+    if (response.status < 300 || response.status > 399 || !next) return response
+    await response.body?.cancel()
+    target = new URL(next, target).href
+  }
+  return undefined
+}
+
+/** Stops reading at the limit; the stated length may be missing or wrong. */
+async function limitedBytes(response) {
+  const chunks = []
+  let size = 0
+  const reader = response.body?.getReader()
+  while (reader) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_IMAGE_BYTES) {
+      await reader.cancel()
+      return undefined
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
 }
 
 async function search(query, env, origin, fetcher) {
@@ -101,18 +144,14 @@ async function search(query, env, origin, fetcher) {
 
 async function image(target, origin, fetcher) {
   if (!allowedImageUrl(target)) return json({ error: 'url' }, 400, origin)
-  const response = await fetcher(target, {
-    headers: { Accept: 'image/*' },
-    redirect: 'follow',
-  })
-  const type = response.headers.get('Content-Type') ?? ''
-  if (!response.ok || !/^image\/(jpeg|png|webp|avif|gif)/.test(type))
+  const response = await fetchImage(target, fetcher)
+  const type = response?.headers.get('Content-Type') ?? ''
+  if (!response?.ok || !/^image\/(jpeg|png|webp|avif|gif)/.test(type))
     return json({ error: 'image' }, 502, origin)
   const length = Number(response.headers.get('Content-Length') ?? 0)
-  if (length > MAX_IMAGE_BYTES) return json({ error: 'size' }, 413, origin)
-  const bytes = await response.arrayBuffer()
-  if (bytes.byteLength > MAX_IMAGE_BYTES)
-    return json({ error: 'size' }, 413, origin)
+  const bytes =
+    length > MAX_IMAGE_BYTES ? undefined : await limitedBytes(response)
+  if (!bytes) return json({ error: 'size' }, 413, origin)
   return new Response(bytes, {
     headers: headers(origin, {
       'Content-Type': type,
