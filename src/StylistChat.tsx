@@ -385,7 +385,7 @@ export function StylistChat({
                       <MessageCircle size={25} />
                       <h3>Frag einfach</h3>
                       <p className="muted">
-                        Zum Beispiel: „Was passt zu meinem blauen Hemd?“ Danach
+                        Zum Beispiel: «Was passt zu meinem blauen Hemd?» Danach
                         kannst du direkt nachfragen.
                       </p>
                       <div className="chat-starters">
@@ -588,7 +588,7 @@ export function StylistChat({
                     </div>
                     {speech.listening && (
                       <p className="micro-copy" role="status">
-                        Ich höre zu … Die Nachricht wird erst mit „Senden“
+                        Ich höre zu … Die Nachricht wird erst mit «Senden»
                         abgeschickt.
                       </p>
                     )}

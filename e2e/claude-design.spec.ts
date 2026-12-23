@@ -74,7 +74,7 @@ test('Vom Inhalt aus schliesst nur ein Zug nach unten ganz oben', async ({
   const dialog = await openEditor(page)
   const cdp = await page.context().newCDPSession(page)
   const swipe = async (from: number, to: number) => {
-    const touch = (type: string, y?: number) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
       cdp.send('Input.dispatchTouchEvent', {
         type,
         touchPoints: y === undefined ? [] : [{ x: 200, y }],

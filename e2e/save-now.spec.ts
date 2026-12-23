@@ -205,3 +205,45 @@ test('Speichern und nächstes Foto: ein Tipp führt direkt zurück zur Kamera', 
     })
     .toEqual(['Dunkle Jeans', 'Zweites Stück'])
 })
+
+test('Zuerst benennen, dann fotografieren: der eigene Name bleibt', async ({
+  page,
+}) => {
+  const { release } = await slowServices(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Erstes Stück hinzufügen' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('Omas Hose')
+  await dialog
+    .getByLabel('Foto aus Mediathek')
+    .setInputFiles('public/icon-192.png')
+  release()
+  await expect(dialog.getByText('Hintergrund entfernt.')).toBeVisible()
+  await expect(dialog.getByLabel('Kategorie')).toHaveValue('Hosen')
+  await expect(dialog.getByLabel('Name')).toHaveValue('Omas Hose')
+})
+
+test('Mehr als 30 Fotos: der Rest wird genannt, und nach dem Überspringen geht keines mehr zur KI', async ({
+  page,
+}) => {
+  const { release, calls } = await slowServices(page)
+  await page.goto('/')
+  await addPhotos(page, 33)
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByText(
+      'Auf einmal gehen 30 Fotos. Die übrigen 3 fügst du danach hinzu.',
+    ),
+  ).toBeVisible()
+  // The later photos are still being prepared at this point.
+  await dialog.getByRole('button', { name: /KI überspringen/ }).click()
+  expect(await dialog.locator('.batch-thumb img').count()).toBeLessThan(30)
+  await expect(dialog.locator('.batch-item.done')).toHaveCount(30)
+  release()
+  await page.waitForTimeout(500)
+  expect(calls.attributes).toBeLessThanOrEqual(1)
+  expect(calls.cutout).toBeLessThanOrEqual(1)
+  await dialog.getByRole('button', { name: 'Alle speichern (30)' }).click()
+  await expect(page.locator('.garment-card')).toHaveCount(30)
+  await expect(page.locator('.photo-badge')).toHaveCount(0)
+})

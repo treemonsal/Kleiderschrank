@@ -4,6 +4,7 @@ import {
   localDay,
   MAX_CALENDAR_ENTRIES,
   type CalendarEntry,
+  laterThan,
 } from './calendar'
 import { UserFacingError } from './constraints'
 import { isCompleteOutfit, OCCASIONS, type OutfitOptions } from './outfit-model'
@@ -57,9 +58,7 @@ export async function saveCalendarEntry(
         throw new UserFacingError(
           'Dein Journal unterstützt bis zu 3000 Tage. Entferne zuerst einen älteren Eintrag.',
         )
-      const now = new Date(
-        Math.max(Date.now(), Date.parse(current?.updatedAt ?? '') + 1 || 0),
-      ).toISOString()
+      const now = laterThan(current?.updatedAt)
       const wornColors =
         draft.status === 'worn'
           ? current?.status === 'worn' && current.outfitId === draft.outfitId
@@ -208,9 +207,7 @@ export async function markWorn(
           !dueForWash(piece, wearsSinceWash(piece, entries, outfits))
         )
           continue
-        const updatedAt = new Date(
-          Math.max(Date.now(), Date.parse(piece.updatedAt) + 1),
-        ).toISOString()
+        const updatedAt = laterThan(piece.updatedAt)
         await database.garments.update(piece.id, { inLaundry: true, updatedAt })
         washed.push(piece.name)
         undo.washed.push({ id: piece.id, updatedAt })
@@ -247,9 +244,7 @@ export async function undoWorn(undo: WornUndo, database = db): Promise<void> {
           (await database.syncState.count())
             ? {
                 ...undo.previous,
-                updatedAt: new Date(
-                  Math.max(Date.now(), Date.parse(undo.entryUpdatedAt) + 1),
-                ).toISOString(),
+                updatedAt: laterThan(undo.entryUpdatedAt),
               }
             : undo.previous,
         )
@@ -259,9 +254,7 @@ export async function undoWorn(undo: WornUndo, database = db): Promise<void> {
         if (piece?.inLaundry && piece.updatedAt === updatedAt)
           await database.garments.update(id, {
             inLaundry: false,
-            updatedAt: new Date(
-              Math.max(Date.now(), Date.parse(updatedAt) + 1),
-            ).toISOString(),
+            updatedAt: laterThan(updatedAt),
           })
       }
       const created = undo.createdOutfitId

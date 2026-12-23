@@ -19,6 +19,7 @@ import {
   countPhotoTry,
   dropPhotoJobs,
   duePhotoSteps,
+  openAfterRun,
   PhotoPause,
   photoStepFailed,
 } from '../src/photo-jobs'
@@ -29,6 +30,7 @@ import {
   photoState,
   type PhotoPlan,
 } from '../src/photo-plan'
+import { PhotoRun } from '../src/photo-run'
 
 const draft: GarmentDraft = {
   name: 'Oberteil',
@@ -243,6 +245,21 @@ describe('Fehler und Wiederaufnahme', () => {
     expect(await duePhotoSteps(id, db)).toBeUndefined()
     expect(await db.photoJobs.get(id)).toMatchObject({ steps: [], check: true })
     expect(await db.garments.count()).toBe(1)
+  })
+})
+
+describe('Zeitlimit', () => {
+  it('lässt nach dem Zeitlimit auch den Schritt offen, der noch wartete', () => {
+    const run = new PhotoRun(['attributes', 'cutout'])
+    run.push({ attributes: found })
+    run.fail(run.steps, new AIProviderError('timeout'))
+    run.abort('timeout')
+    expect(openAfterRun(run)).toEqual(['cutout'])
+  })
+  it('lässt nach einem bewussten Abbruch nichts offen', () => {
+    const run = new PhotoRun(['attributes', 'cutout'])
+    run.abort('skipped')
+    expect(openAfterRun(run)).toEqual([])
   })
 })
 

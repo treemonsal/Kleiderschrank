@@ -23,7 +23,9 @@ import { adoptPhotoRun, holdPhotoJob, resumePhotoJobs } from './photo-queue'
 import { openAfterRun } from './photo-jobs'
 import {
   AUTO_FIELDS,
+  BLANK_DRAFT,
   defaultName,
+  foundFor,
   isAutoField,
   PHOTO_STEPS,
   type AutoField,
@@ -40,16 +42,6 @@ import { readAIConnection, type PhotoAttributes } from './cloud-ai'
 import { WARMTH_LABELS } from './warmth'
 import { TOP_LAYERS, TOP_LAYER_LABELS, topLayer } from './layers'
 
-const BLANK: GarmentDraft = {
-  name: '',
-  category: 'Oberteile',
-  color: '',
-  brand: '',
-  seasons: [],
-  styles: [],
-  notes: '',
-  favorite: false,
-}
 const isEmpty = (value: unknown) =>
   value === undefined ||
   value === '' ||
@@ -71,7 +63,7 @@ export function Editor({
   incoming?: { files: File[]; key: number }
 }) {
   const [draft, setDraft] = useState<GarmentDraft>(() =>
-    item ? { ...item } : BLANK,
+    item ? { ...item } : BLANK_DRAFT,
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -236,7 +228,7 @@ export function Editor({
         received.current.clear()
         touched.current.clear()
         setStoredCount((count) => count + 1)
-        setDraft(BLANK)
+        setDraft(BLANK_DRAFT)
         setPending([])
         setFreshPhoto(false)
         setRecognized(false)
@@ -367,21 +359,11 @@ export function Editor({
               }}
               onAttributes={(values: PhotoAttributes) => {
                 finished('attributes')
-                const baseline = draft
-                setDraft((current) => {
-                  if (current.photo !== baseline.photo) return current
-                  const next = { ...current }
-                  for (const key of Object.keys(
-                    values,
-                  ) as (keyof PhotoAttributes)[]) {
-                    if (
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(baseline[key])
-                    )
-                      Object.assign(next, { [key]: values[key] })
-                  }
-                  return next
-                })
+                // What was entered here stays, also from before the photo.
+                setDraft((current) => ({
+                  ...current,
+                  ...foundFor(values, touched.current),
+                }))
                 setRecognized(true)
                 setDirty(true)
               }}

@@ -320,7 +320,14 @@ export function OutfitView({
               </button>
               {seed !== null && !candidate && (
                 <div className="look-result" role="status">
-                  <p>{missingOutfitMessage(items, options, weather)}</p>
+                  <p>
+                    {missingOutfitMessage(
+                      items,
+                      options,
+                      weather,
+                      state?.preferences.comfort,
+                    )}
+                  </p>
                   <button className="button secondary" onClick={onAdd}>
                     Kleiderschrank ergänzen
                   </button>
@@ -345,7 +352,7 @@ export function OutfitView({
                         void action(async () => {
                           await saveOutfit(candidate.garmentIds, options)
                           notify(
-                            `„${colorTitle(candidate.garmentIds, items)}“ gespeichert.`,
+                            `«${colorTitle(candidate.garmentIds, items)}» gespeichert.`,
                           )
                         })
                       }
@@ -378,7 +385,7 @@ export function OutfitView({
               onSave={(ids) =>
                 void action(async () => {
                   await saveOutfit(ids, withAccessory(ids))
-                  notify(`„${colorTitle(ids, items)}“ gespeichert.`)
+                  notify(`«${colorTitle(ids, items)}» gespeichert.`)
                 })
               }
               onToday={(ids) => void pickForToday(ids, withAccessory(ids))}

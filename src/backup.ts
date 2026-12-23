@@ -20,7 +20,12 @@ import {
 import { blobToDataURL } from './photos'
 import { parsePhotoRef } from './sync-model'
 import { db } from './db'
-import { isDay, MAX_CALENDAR_ENTRIES, type CalendarEntry } from './calendar'
+import {
+  isDay,
+  MAX_CALENDAR_ENTRIES,
+  type CalendarEntry,
+  laterThan,
+} from './calendar'
 import { isWarmth } from './warmth'
 import { mergeSwaps, parseSwaps } from './swap-history'
 import { isTopLayer } from './layers'
@@ -95,12 +100,7 @@ export async function createDatabaseBackup(database = db): Promise<string> {
 export async function createDatabaseBackupExport(database = db) {
   const data = await readBackupData(database)
   const revision = backupRevision(data),
-    exportedAt = new Date(
-      Math.max(
-        Date.now(),
-        Date.parse(data.preferences?.backupReminder?.updatedAt ?? '') + 1 || 0,
-      ),
-    ).toISOString()
+    exportedAt = laterThan(data.preferences?.backupReminder?.updatedAt)
   const preferences = data.preferences ?? { ...DEFAULT_PREFERENCES }
   return {
     revision,
@@ -667,9 +667,7 @@ async function newerThanSync(
     return newer > item.updatedAt
       ? {
           ...item,
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(newer) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(newer),
         }
       : item
   }
@@ -719,6 +717,7 @@ export async function importFullBackup(
       await database.preferences.clear()
       await database.calendar.clear()
       await database.weather.clear()
+      await database.photoJobs.clear()
       // Preserve a new local revision even for old backups without chat, so an
       // in-flight reply cannot repopulate a conversation after replacement.
       await database.chat.put({
@@ -822,9 +821,7 @@ export async function importFullBackup(
           ...(combined || joined
             ? {
                 ...(combined ? { dailySelection: undefined } : {}),
-                updatedAt: new Date(
-                  Math.max(Date.now(), Date.parse(base.updatedAt) + 1),
-                ).toISOString(),
+                updatedAt: laterThan(base.updatedAt),
               }
             : {}),
         })

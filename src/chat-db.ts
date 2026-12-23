@@ -1,6 +1,6 @@
 import { db, saveOutfit, sortedGarments } from './db'
 import { DEFAULT_PREFERENCES } from './outfit-model'
-import { localDay } from './calendar'
+import { localDay, laterThan } from './calendar'
 import { weatherFresh } from './weather'
 import { UserFacingError } from './constraints'
 import {
@@ -45,9 +45,7 @@ export async function appendChatTurn(
         'Dein Gespräch, Tag oder Kleiderschrank wurde inzwischen geändert. Bitte sende deine Frage erneut.',
       )
     const reply = parseChatReply(result, buildChatContext(data, question))
-    const createdAt = new Date(
-      Math.max(Date.now(), Date.parse(data.chat?.updatedAt ?? '') + 1 || 0),
-    ).toISOString()
+    const createdAt = laterThan(data.chat?.updatedAt)
     const messages: ChatMessage[] = [
       ...(data.chat?.messages ?? []),
       {
@@ -74,9 +72,7 @@ export async function clearChat(database = db) {
     await database.chat.put({
       id: 'stylist',
       revision: crypto.randomUUID(),
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current?.updatedAt ?? '') + 1 || 0),
-      ).toISOString(),
+      updatedAt: laterThan(current?.updatedAt),
       messages: [],
     })
   })
@@ -102,6 +98,7 @@ export async function saveChatLook(messageId: string, database = db) {
         data.garments,
         data.feedback,
         weather,
+        data.preferences.comfort,
       )
     )
       throw new UserFacingError(

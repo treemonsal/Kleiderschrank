@@ -9,7 +9,8 @@ import {
 } from '../src/db'
 import { markWorn } from '../src/calendar-db'
 import { localDay } from '../src/calendar'
-import { eligibleGarments, generateOutfits } from '../src/generator'
+import { eligibleGarments } from '../src/eligible'
+import { generateOutfits } from '../src/generator'
 import { createDatabaseBackup, parseFullBackup } from '../src/backup'
 import { shoppingPieces } from '../src/shopping-model'
 import {
@@ -75,7 +76,9 @@ describe('Aussortieren statt löschen', () => {
 
     const items = await db.garments.toArray()
     expect(
-      eligibleGarments(items, DEFAULT_OUTFIT_OPTIONS).map((item) => item.id),
+      eligibleGarments(items, DEFAULT_OUTFIT_OPTIONS, undefined, undefined).map(
+        (item) => item.id,
+      ),
     ).not.toContain('hemd')
     const looks = generateOutfits(
       items,
@@ -120,9 +123,12 @@ describe('Aussortieren statt löschen', () => {
     const back = (await db.garments.get('hemd'))!
     expect(back.archivedAt).toBeUndefined()
     expect(
-      eligibleGarments(await db.garments.toArray(), DEFAULT_OUTFIT_OPTIONS).map(
-        (item) => item.id,
-      ),
+      eligibleGarments(
+        await db.garments.toArray(),
+        DEFAULT_OUTFIT_OPTIONS,
+        undefined,
+        undefined,
+      ).map((item) => item.id),
     ).toContain('hemd')
   })
 

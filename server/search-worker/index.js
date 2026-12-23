@@ -160,6 +160,11 @@ async function image(target, origin, fetcher) {
   })
 }
 
+/**
+ * @param {Request} request
+ * @param {{ SERPAPI_KEY?: string }} env
+ * @param {(input: any, init?: RequestInit) => Promise<Response>} fetcher
+ */
 export async function handle(request, env, fetcher = fetch) {
   const origin = request.headers.get('Origin') ?? ''
   if (!ALLOWED_ORIGINS.includes(origin))

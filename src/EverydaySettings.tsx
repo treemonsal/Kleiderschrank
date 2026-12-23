@@ -66,7 +66,7 @@ export function EverydaySettings() {
           <span>Automatisch in die Wäsche legen</span>
         </label>
         <p className="micro-copy">
-          Nach „Heute getragen“: Oberteile und Kleider nach{' '}
+          Nach «Heute getragen»: Oberteile und Kleider nach{' '}
           {WASH_AFTER.Oberteile} Tagen, Hosen nach {WASH_AFTER.Hosen}, Jacken
           nach {WASH_AFTER.Jacken}. Schuhe und Accessoires nie.
         </p>

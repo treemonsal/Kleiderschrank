@@ -1,3 +1,4 @@
+import { laterThan } from './calendar'
 import { isWarmth } from './warmth'
 import { isTopLayer } from './layers'
 import Dexie, { type Table } from 'dexie'
@@ -118,9 +119,7 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
         await database.chat.put({
           ...chat,
           revision: crypto.randomUUID(),
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(chat.updatedAt) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(chat.updatedAt),
           messages: chat.messages.map((message) =>
             message.look?.garmentIds.includes(id)
               ? { ...message, look: undefined }
@@ -143,9 +142,7 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
                 ),
               }
             : {}),
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(preferences.updatedAt),
         })
     },
   )
@@ -233,9 +230,7 @@ export async function setOutfitFeedback(
         id,
         garmentIds: [...ids],
         verdict,
-        updatedAt: new Date(
-          Math.max(Date.now(), Date.parse(previous?.updatedAt ?? '') + 1 || 0),
-        ).toISOString(),
+        updatedAt: laterThan(previous?.updatedAt),
         ...(context.occasion ? { occasion: context.occasion } : {}),
         ...(verdict === 'rejected' && context.reason
           ? { reason: context.reason }
@@ -298,9 +293,7 @@ export async function updateOutfit(
     await database.outfits.update(id, {
       name,
       favorite: 'favorite' in patch ? patch.favorite : existing.favorite,
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(existing.updatedAt) + 1),
-      ).toISOString(),
+      updatedAt: laterThan(existing.updatedAt),
     })
   })
 }
@@ -365,9 +358,7 @@ export async function updatePreferences(
       ...('styles' in patch || 'colors' in patch || 'styleProfile' in patch
         ? { dailySelection: undefined }
         : {}),
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString(),
+      updatedAt: laterThan(current.updatedAt),
     })
   })
 }
@@ -386,9 +377,7 @@ export async function saveOutfitOptions(
         ...current.outfitOptions,
         ...patch,
       },
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString(),
+      updatedAt: laterThan(current.updatedAt),
     })
   })
 }
@@ -421,9 +410,7 @@ export async function saveStyleProfile(
       throw new UserFacingError(
         'Dein Stilprofil wurde inzwischen geändert. Schliesse den Stilcheck und öffne ihn erneut.',
       )
-    const updatedAt = new Date(
-      Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-    ).toISOString()
+    const updatedAt = laterThan(current.updatedAt)
     await database.preferences.put(
       parsed.status === 'skipped'
         ? {
@@ -504,9 +491,7 @@ export async function saveGarment(
   database = db,
   plan?: PhotoPlan,
 ): Promise<string> {
-  const now = new Date(
-    Math.max(Date.now(), Date.parse(existing?.updatedAt ?? '') + 1 || 0),
-  ).toISOString()
+  const now = laterThan(existing?.updatedAt)
   const garment = cleanGarment(
     draft,
     existing?.id ?? crypto.randomUUID(),
@@ -544,9 +529,7 @@ export async function saveGarment(
         await database.preferences.put({
           ...preferences,
           dailySelection: undefined,
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(preferences.updatedAt),
         })
     },
   )
@@ -583,9 +566,7 @@ export async function attachCutout(
         ...current,
         cutout,
         ...(options.color ? { color: options.color } : {}),
-        updatedAt: new Date(
-          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-        ).toISOString(),
+        updatedAt: laterThan(current.updatedAt),
       }
       if (options.color) {
         // The main colour never repeats among the secondary ones.
@@ -708,9 +689,7 @@ export async function toggleFavorite(
     if (current)
       await database.garments.update(item.id, {
         favorite: !current.favorite,
-        updatedAt: new Date(
-          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-        ).toISOString(),
+        updatedAt: laterThan(current.updatedAt),
       })
   })
 }
@@ -748,9 +727,7 @@ export async function setArchived(
       const current = await database.garments.get(id)
       if (!current)
         throw new UserFacingError('Dieses Stück ist nicht mehr vorhanden.')
-      const now = new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString()
+      const now = laterThan(current.updatedAt)
       const { archivedAt: _previous, ...rest } = current
       await database.garments.put(
         archived
@@ -762,9 +739,7 @@ export async function setArchived(
         await database.preferences.put({
           ...preferences,
           dailySelection: undefined,
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(preferences.updatedAt),
         })
     },
   )
@@ -782,9 +757,7 @@ export async function setLaundry(
       const current = await database.garments.get(id)
       if (!current)
         throw new UserFacingError('Dieses Stück ist nicht mehr vorhanden.')
-      const now = new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString()
+      const now = laterThan(current.updatedAt)
       await database.garments.update(id, {
         inLaundry,
         // Marking clean starts a fresh wear count for automatic laundry.
@@ -796,9 +769,7 @@ export async function setLaundry(
         await database.preferences.put({
           ...preferences,
           dailySelection: undefined,
-          updatedAt: new Date(
-            Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-          ).toISOString(),
+          updatedAt: laterThan(preferences.updatedAt),
         })
     },
   )

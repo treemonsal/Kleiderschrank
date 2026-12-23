@@ -14,7 +14,9 @@ import { preparePhoto } from './photos'
 import { openAfterRun } from './photo-jobs'
 import {
   AUTO_FIELDS,
+  BLANK_DRAFT,
   defaultName,
+  foundFor,
   isAutoField,
   type AutoField,
   type PhotoStep,
@@ -36,20 +38,12 @@ interface Entry {
   /** A step of the free AI brought nothing and will not either. */
   missed?: boolean
   /** Entered by hand, never filled in by the AI. */
-  touched: AutoField[]
+  touched: ReadonlySet<AutoField>
   draft: GarmentDraft
 }
 
-const blank = (index: number): GarmentDraft => ({
-  name: `Neues Stück ${index + 1}`,
-  category: 'Oberteile',
-  color: '',
-  brand: '',
-  seasons: [],
-  styles: [],
-  notes: '',
-  favorite: false,
-})
+/** The free services take one photo at a time; more would wait for ages. */
+export const MAX_BATCH = 30
 
 function status(entry: Entry): Status {
   if (entry.broken) return 'failed'
@@ -73,12 +67,12 @@ export function BatchImport({
   onSaved: (count: number) => void
 }) {
   const [entries, setEntries] = useState<Entry[]>(() =>
-    files.slice(0, 30).map((file, index) => ({
+    files.slice(0, MAX_BATCH).map((file, index) => ({
       key: `${index}-${file.name}-${file.size}`,
       file,
       pending: [],
-      touched: [],
-      draft: blank(index),
+      touched: new Set(),
+      draft: { ...BLANK_DRAFT, name: `Neues Stück ${index + 1}` },
     })),
   )
   const [saving, setSaving] = useState(false)
@@ -90,6 +84,7 @@ export function BatchImport({
     setEntries(next)
   }
   const runs = useRef(new Map<string, PhotoRun>())
+  const skipped = useRef(false)
   const prepared = useRef<Promise<void>>(Promise.resolve())
   const patch = (key: string, change: (entry: Entry) => Partial<Entry>) =>
     show(
@@ -100,23 +95,21 @@ export function BatchImport({
   const edit = (key: string, change: Partial<GarmentDraft>) =>
     patch(key, (entry) => ({
       draft: { ...entry.draft, ...change },
-      touched: [...entry.touched, ...Object.keys(change).filter(isAutoField)],
+      touched: new Set([
+        ...entry.touched,
+        ...Object.keys(change).filter(isAutoField),
+      ]),
     }))
   /** A finished step fills in what nobody has entered. */
   const receive = (key: string, part: AIPartial) =>
-    patch(key, (entry) => {
-      const draft = { ...entry.draft }
-      const found = part.attributes
-      if (found)
-        for (const field of AUTO_FIELDS)
-          if (field in found && !entry.touched.includes(field))
-            Object.assign(draft, { [field]: found[field] })
-      if (part.cutout) draft.cutout = part.cutout
-      return {
-        draft,
-        pending: entry.pending.filter((step) => !part[step]),
-      }
-    })
+    patch(key, (entry) => ({
+      draft: {
+        ...entry.draft,
+        ...(part.attributes && foundFor(part.attributes, entry.touched)),
+        ...(part.cutout && { cutout: part.cutout }),
+      },
+      pending: entry.pending.filter((step) => !part[step]),
+    }))
 
   useEffect(() => {
     let closed = false
@@ -130,9 +123,10 @@ export function BatchImport({
           const photo = await preparePhoto(file)
           if (closed || !latest.current.some((entry) => entry.key === key))
             continue
-          const run = connection?.enabled
-            ? queuePhotoRun(photo, connection)
-            : undefined
+          const run =
+            connection?.enabled && !skipped.current
+              ? queuePhotoRun(photo, connection)
+              : undefined
           patch(key, (entry) => ({
             draft: { ...entry.draft, photo },
             pending: run ? [...run.steps] : [],
@@ -167,7 +161,9 @@ export function BatchImport({
     (entry) => entry.pending.length > 0 && !entry.ended,
   )
   function skipAnalysis() {
-    // Pieces keep their original photo and stay editable.
+    // Pieces keep their original photo and stay editable. Photos still being
+    // prepared are not sent any more either.
+    skipped.current = true
     for (const run of runs.current.values()) run.abort('skipped')
     show(latest.current.map((entry) => ({ ...entry, pending: [] })))
   }
@@ -191,7 +187,7 @@ export function BatchImport({
             draft: { ...draft, name: draft.name.trim() || defaultName(draft) },
             plan: {
               steps: pending,
-              open: AUTO_FIELDS.filter((field) => !touched.includes(field)),
+              open: AUTO_FIELDS.filter((field) => !touched.has(field)),
             },
           })),
         )
@@ -240,6 +236,12 @@ export function BatchImport({
             style={{ width: `${(doneCount / (entries.length || 1)) * 100}%` }}
           />
         </div>
+        {files.length > MAX_BATCH && (
+          <p className="micro-copy">
+            Auf einmal gehen {MAX_BATCH} Fotos. Die übrigen{' '}
+            {files.length - MAX_BATCH} fügst du danach hinzu.
+          </p>
+        )}
         <ul className="batch-list">
           {entries.map((entry) => {
             const state = status(entry)

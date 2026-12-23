@@ -48,6 +48,8 @@ export function weatherFresh(report: WeatherReport, now = Date.now()): boolean {
   const age = now - Date.parse(report.fetchedAt)
   return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= WEATHER_MAX_AGE
 }
+export const isSnow = (code: number) =>
+  (code >= 71 && code <= 77) || code === 85 || code === 86
 export function weatherLabel(code: number): string {
   if (code === 0) return 'Klar'
   if (code <= 3) return 'Teilweise bewölkt'

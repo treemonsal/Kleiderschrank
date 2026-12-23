@@ -8,7 +8,6 @@ import {
   colorFromText,
   cutoutColor,
 } from '../src/product-search'
-// @ts-expect-error plain JavaScript worker without type declarations
 import {
   allowedImageUrl,
   handle,

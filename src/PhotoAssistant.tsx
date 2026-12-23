@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, ArrowUpRight } from 'lucide-react'
 import {
-  analyzePhoto,
   readAIConnection,
   AI_CONNECTION_KEY,
   AI_CONNECTION_CHANGED,
-  type AIPartial,
   type PhotoAttributes,
   type PhotoTask,
 } from './cloud-ai'
-import { AIProviderError } from './ai-errors'
-import { PhotoRun, problemsOf } from './photo-run'
+import { analyzeInto, PhotoRun } from './photo-run'
 import { ErrorMessage, PhotoImage } from './ui'
 import { AISettings } from './AISettings'
 
@@ -45,7 +42,6 @@ export function PhotoAssistant({
   const setupButton = useRef<HTMLButtonElement>(null)
   const controller = useRef<PhotoRun | null>(null)
   const lastConnection = useRef(connection)
-  // Capture the draft at the start of a request; later edits must win.
   const callbacks = useRef({ onAttributes, onChoose })
   callbacks.current = { onAttributes, onChoose }
   useEffect(() => {
@@ -93,8 +89,6 @@ export function PhotoAssistant({
     )
     controller.current = next
     onRun?.(next)
-    const apply = callbacks.current.onAttributes
-    const timer = setTimeout(() => next.abort('timeout'), 10 * 60 * 1000)
     setStarted(true)
     setStatus(
       task === 'attributes'
@@ -106,80 +100,55 @@ export function PhotoAssistant({
     setError('')
     setMessage('')
     onBusy(true)
-    // Each finished step is used at once; a slow other step cannot take it
-    // away again, not even when it runs into the time limit.
-    const got = { attributes: false, cutout: false }
-    const deliver = (part: AIPartial) => {
-      next.push(part)
+    // Until the piece is saved, results go into the open form; after that the
+    // background takes over and follows the run itself (photo-queue.ts).
+    next.follow(({ attributes, cutout }) => {
       if (controller.current !== next || next.signal.aborted) return
-      if (part.attributes && !got.attributes) {
-        got.attributes = true
-        apply(part.attributes)
-      }
-      if (part.cutout && !got.cutout) {
-        got.cutout = true
-        if (autoStart) {
-          callbacks.current.onChoose(part.cutout)
-          setApplied(true)
-        } else setPreview(part.cutout)
-      }
-    }
-    const done = () =>
+      if (attributes) callbacks.current.onAttributes(attributes)
+      if (!cutout) return
+      if (autoStart) {
+        callbacks.current.onChoose(cutout)
+        setApplied(true)
+      } else setPreview(cutout)
+    })
+    const { warnings, error: problem } = await analyzeInto(next, photo, allowed)
+    next.end()
+    if (controller.current !== next) return
+    controller.current = null
+    setStatus('')
+    onBusy(false)
+    const timedOut = next.signal.reason === 'timeout'
+    if (next.signal.aborted && !timedOut) return
+    const { attributes, cutout } = next.parts
+    setRetry((previous) => ({
+      attributes: task === 'cutout' ? previous.attributes : !attributes,
+      cutout: task === 'attributes' ? previous.cutout : !cutout,
+    }))
+    setMessage(
       [
-        got.attributes
-          ? 'Angaben vorbereitet. Bitte kurz prüfen: Stil und Saison sind Schätzungen.'
-          : '',
-        got.cutout
-          ? autoStart
+        attributes &&
+          'Angaben vorbereitet. Bitte kurz prüfen: Stil und Saison sind Schätzungen.',
+        cutout &&
+          (autoStart
             ? 'Hintergrund entfernt.'
-            : 'Freistellung bereit. Prüfe sie und übernimm sie bei Bedarf.'
-          : '',
-      ].filter(Boolean)
-    const retryMissing = () =>
-      setRetry((previous) => ({
-        attributes: task === 'cutout' ? previous.attributes : !got.attributes,
-        cutout: task === 'attributes' ? previous.cutout : !got.cutout,
-      }))
-    try {
-      const result = await analyzePhoto(
-        photo,
-        allowed,
-        next.signal,
-        task,
-        deliver,
+            : 'Freistellung bereit. Prüfe sie und übernimm sie bei Bedarf.'),
+        ...warnings,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    if (timedOut)
+      setError(
+        attributes || cutout
+          ? 'Ein Schritt hat zu lange gebraucht. Das fertige Ergebnis ist übernommen; den Rest kannst du erneut versuchen.'
+          : 'Der kostenlose Server hat zu lange gebraucht. Dein Foto ist erhalten; bitte erneut versuchen.',
       )
-      if (next.signal.aborted) return
-      deliver(result)
-      next.fail(next.steps, new AIProviderError('invalid'), result.problems)
-      retryMissing()
-      setMessage([...done(), ...result.warnings].join(' '))
-    } catch (e) {
-      next.fail(next.steps, e, problemsOf(e))
-      if (!next.signal.aborted || next.signal.reason === 'timeout')
-        retryMissing()
-      if (!next.signal.aborted)
-        setError(
-          e instanceof Error
-            ? e.message
-            : 'Die Online-KI ist nicht erreichbar.',
-        )
-      else if (next.signal.reason === 'timeout') {
-        if (done().length) setMessage(done().join(' '))
-        setError(
-          got.attributes || got.cutout
-            ? 'Ein Schritt hat zu lange gebraucht. Das fertige Ergebnis ist übernommen; den Rest kannst du erneut versuchen.'
-            : 'Der kostenlose Server hat zu lange gebraucht. Dein Foto ist erhalten; bitte erneut versuchen.',
-        )
-      }
-    } finally {
-      clearTimeout(timer)
-      next.end()
-      if (controller.current === next) {
-        controller.current = null
-        setStatus('')
-        onBusy(false)
-      }
-    }
+    else if (problem)
+      setError(
+        problem instanceof Error
+          ? problem.message
+          : 'Die Online-KI ist nicht erreichbar.',
+      )
   }
   useEffect(() => {
     if (autoStart && readAIConnection()?.enabled) void start()
@@ -345,8 +314,8 @@ export function PhotoAssistant({
                 alt="Online-KI: Freistellung prüfen"
               />
               <p className="muted">
-                Prüfe, ob dein Stück vollständig ist. Erst mit „Freistellung
-                übernehmen“ ersetzt du die Vorschau; dein Original bleibt
+                Prüfe, ob dein Stück vollständig ist. Erst mit «Freistellung
+                übernehmen» ersetzt du die Vorschau; dein Original bleibt
                 erhalten.
               </p>
               <div className="photo-actions">

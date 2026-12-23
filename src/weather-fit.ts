@@ -1,7 +1,7 @@
 import { accessoryKind } from './accessories'
 import { topLayer } from './layers'
 import type { Garment, Season, Warmth } from './model'
-import type { WeatherDay } from './weather'
+import { isSnow, type WeatherDay } from './weather'
 
 /**
  * What a day asks for and whether a piece suits it. Only recorded details
@@ -40,14 +40,13 @@ export function dayNeeds(
   const [min, max] = weather ? [weather.min, weather.max] : TYPICAL[season!]
   const low = min + offset,
     high = max + offset
-  const code = weather?.code ?? 0
   const wet = !!weather && weather.rain >= 50
   return {
     low,
     high,
     mean: (low + high) / 2,
     wet,
-    snow: wet && ((code >= 71 && code <= 77) || code === 85 || code === 86),
+    snow: wet && isSnow(weather.code),
     forecast: !!weather,
   }
 }
@@ -73,11 +72,7 @@ const WARM =
 export function knownWarmth(item: Piece): Warmth | undefined {
   if (item.warmth) return item.warmth
   if (WARM.test(item.name)) return 3
-  if (
-    (item.category === 'Hosen' && SHORT.test(item.name)) ||
-    SLEEVELESS.test(item.name) ||
-    LIGHT.test(item.name)
-  )
+  if (isShort(item) || SLEEVELESS.test(item.name) || LIGHT.test(item.name))
     return 1
   if (item.seasons.length === 1)
     return item.seasons[0] === 'Winter'
@@ -88,11 +83,13 @@ export function knownWarmth(item: Piece): Warmth | undefined {
   return undefined
 }
 
-export const isShort = (item: Piece) =>
+type Named = Pick<Garment, 'category' | 'name'>
+export const isShort = (item: Named) =>
   item.category === 'Hosen' && SHORT.test(item.name)
-export const isRainproof = (item: Piece) =>
-  RAINPROOF.test(item.name) ||
-  (item.category === 'Schuhe' && BOOTS.test(item.name))
+export const isBoots = (item: Named) =>
+  item.category === 'Schuhe' && BOOTS.test(item.name)
+export const isRainproof = (item: Named) =>
+  RAINPROOF.test(item.name) || isBoots(item)
 const coldOnly = (item: Piece) =>
   item.seasons.length > 0 &&
   item.seasons.every((season) => season === 'Herbst' || season === 'Winter')
@@ -180,7 +177,7 @@ export function weatherScore(item: Piece, needs: DayNeeds | undefined): number {
               ? -0.6
               : 0
   } else if (item.category === 'Schuhe') {
-    const boots = BOOTS.test(item.name)
+    const boots = isBoots(item)
     if (wet || mean <= 3) {
       if (boots || RAINPROOF.test(item.name)) score += 1.8
       else if (DELICATE.test(item.name)) score -= 1.5

@@ -109,7 +109,7 @@ export function BackupView({
           <Database size={18} />
         </div>
         <p className="muted section-intro">
-          Exportiere regelmässig eine Sicherung in „Dateien“.
+          Exportiere regelmässig eine Sicherung in «Dateien».
         </p>
         <div className="settings-card">
           <button
@@ -188,7 +188,7 @@ export function BackupView({
         <div className="storage-note">
           <ShieldCheck size={19} />
           <p>
-            iOS kann Website-Daten löschen. Sichere regelmässig in „Dateien“.
+            iOS kann Website-Daten löschen. Sichere regelmässig in «Dateien».
           </p>
         </div>
       </section>

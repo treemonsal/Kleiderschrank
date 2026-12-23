@@ -1,7 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from './fixtures'
 import { readFile } from 'node:fs/promises'
 
-const host = 'https://prithivmlmods-qwen3-vl-outpost.hf.space'
 const stamp = '2026-01-01T00:00:00.000Z'
 const serverDraft = 'https://unfinished-server.hf.space'
 const codeDraft = 'unfinished-connection-code-for-test'
