@@ -1,5 +1,13 @@
 # MyStyle
 
+## Version 0.52.0 – Die Suche zeigt zuerst, was gut aussieht
+
+- Die Online-Suche stellt reine Produktfotos an den Anfang. Sie verlieren ihren Hintergrund sofort und ohne KI. Fotos mit Models folgen danach. Das kostet keine zusätzliche Suche.
+
+## Version 0.51.1 – Auch die alten Stücke ohne weissen Kasten
+
+- Stücke, die schon im Schrank sind, verlieren ihren weissen Kasten beim nächsten Öffnen von selber, eines nach dem anderen. Das Originalfoto bleibt gespeichert. Wer im Editor «Originalfoto verwenden» wählt, behält es.
+
 ## Version 0.51.0 – Kleider ohne weissen Kasten, feste Designregeln
 
 - Produktfotos aus der Startauswahl und aus der Online-Suche verlieren ihren hellen Hintergrund sofort und direkt auf dem Gerät. Das braucht keine KI und kein Kontingent. Klappt es bei einem Bild nicht, geht es den bisherigen Weg über die KI.

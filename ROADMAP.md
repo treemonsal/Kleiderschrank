@@ -1,5 +1,13 @@
 # Entwicklungsplan
 
+## Version 0.52.0 – Die Suche zeigt zuerst, was gut aussieht
+
+- [x] Suchtreffer: reine Produktfotos vor Fotos mit Models, geprüft an den kleinen Vorschauen
+
+## Version 0.51.1 – Auch die alten Stücke ohne weissen Kasten
+
+- [x] Stücke aus früheren Versionen nach dem Start einmal ohne KI freistellen
+
 ## Version 0.51.0 – Kleider ohne weissen Kasten, feste Designregeln
 
 - [x] Produktfotos auf dem Gerät freistellen, ohne KI und ohne Kontingent

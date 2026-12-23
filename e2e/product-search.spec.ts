@@ -464,3 +464,45 @@ test('Freistellungen werden auf dem Gerät gerade gerückt und zentriert', async
   expect(shape.tall).toBeGreaterThan(205)
   expect(Math.abs(shape.centre - 0.5)).toBeLessThan(0.03)
 })
+
+test('Reine Produktfotos stehen vor Fotos mit Umgebung', async ({ page }) => {
+  await withSearch(page)
+  await page.goto('/')
+  // A plain ground and a busy scene, both as small previews.
+  const [scene, plain] = await page.evaluate(() =>
+    [true, false].map((busy) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 240
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, 240, 240)
+      for (let i = 0; busy && i < 240; i += 12) {
+        context.fillStyle = `hsl(${i * 7} 50% ${30 + (i % 5) * 9}%)`
+        context.fillRect(i, 0, 12, 240)
+      }
+      context.fillStyle = '#2f5fae'
+      context.fillRect(80, 50, 80, 140)
+      return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+    }),
+  )
+  await page.route(`${SEARCH}/thumb/**`, (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'image/jpeg',
+      body: Buffer.from(
+        route.request().url().endsWith('/1.png') ? scene : plain,
+        'base64',
+      ),
+    }),
+  )
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click()
+  await page.getByRole('button', { name: 'Online suchen', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog
+    .getByRole('button', { name: 'Nike Air Force 1', exact: true })
+    .click()
+  await expect(dialog.locator('.product-name')).toHaveText([
+    'Produkt 4711',
+    "Nike Air Force 1 '07",
+  ])
+})
