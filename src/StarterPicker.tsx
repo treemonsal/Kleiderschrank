@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { readAIConnection } from './cloud-ai'
 import { addStarterPieces, db, storageError } from './db'
+import { packshotCutout } from './packshot-cutout'
 import { resumePhotoJobs } from './photo-queue'
 import { preparePhoto } from './photos'
 import { fetchProductImage, searchEndpoint } from './product-search'
@@ -125,26 +126,31 @@ export function StarterPicker({
   const google = useGoogleSession()
   // Real photos, loaded once through the search worker; drawings until then
   // and whenever a shop image is gone.
-  const [photos, setPhotos] = useState<
-    Record<string, { blob: Blob; url: string }>
+  const [pictures, setPictures] = useState<
+    Record<string, { photo: Blob; cutout?: Blob }>
   >({})
   useEffect(() => {
     if (!searchEndpoint()) return
     const controller = new AbortController()
-    const urls: string[] = []
-    for (const piece of STARTER_PIECES)
-      fetchProductImage(piece.image, controller.signal)
+    let cutting: Promise<unknown> = Promise.resolve()
+    for (const { name, image } of STARTER_PIECES)
+      fetchProductImage(image, controller.signal)
         .then((blob) => {
           if (controller.signal.aborted) return
-          const url = URL.createObjectURL(blob)
-          urls.push(url)
-          setPhotos((current) => ({ ...current, [piece.name]: { blob, url } }))
+          setPictures((current) => ({ ...current, [name]: { photo: blob } }))
+          // One after the other, so tapping stays quick meanwhile.
+          cutting = cutting.then(async () => {
+            if (controller.signal.aborted) return
+            const cutout = await packshotCutout(blob)
+            if (cutout && !controller.signal.aborted)
+              setPictures((current) => ({
+                ...current,
+                [name]: { photo: blob, cutout },
+              }))
+          })
         })
         .catch(() => {})
-    return () => {
-      controller.abort()
-      for (const url of urls) URL.revokeObjectURL(url)
-    }
+    return () => controller.abort()
   }, [])
   const toggle = (name: string) => {
     haptic()
@@ -163,15 +169,18 @@ export function StarterPicker({
       const drafts: GarmentDraft[] = await Promise.all(
         STARTER_PIECES.filter((piece) => picked.has(piece.name)).map(
           async ({ name, category, color }) => {
-            const loaded = photos[name]
+            const loaded = pictures[name]
             // A photo that cannot be prepared simply stays away.
             const photo = loaded
               ? await preparePhoto(
-                  new File([loaded.blob], 'starter', {
-                    type: loaded.blob.type,
+                  new File([loaded.photo], 'starter', {
+                    type: loaded.photo.type,
                   }),
                 ).catch(() => undefined)
               : undefined
+            // Added before the background was gone: do it now.
+            const cutout =
+              photo && (loaded.cutout ?? (await packshotCutout(loaded.photo)))
             return {
               name,
               category,
@@ -182,6 +191,7 @@ export function StarterPicker({
               notes: '',
               favorite: false,
               ...(photo ? { photo } : {}),
+              ...(cutout ? { cutout } : {}),
             }
           },
         ),
@@ -226,13 +236,7 @@ export function StarterPicker({
                 disabled={busy}
                 onClick={() => toggle(piece.name)}
               >
-                {photos[piece.name] ? (
-                  <span className="garment-picture starter-photo">
-                    <img src={photos[piece.name].url} alt="" />
-                  </span>
-                ) : (
-                  <GarmentPicture item={piece} />
-                )}
+                <GarmentPicture item={{ ...piece, ...pictures[piece.name] }} />
                 <span>{piece.name.replace(/-/g, '\u2011')}</span>
                 {on && (
                   <span className="starter-check" aria-hidden="true">

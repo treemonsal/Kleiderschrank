@@ -93,6 +93,16 @@ test('Datum und Wetter stehen auf einer Linie: Überzeilen oben, Werte unten', a
   await page.clock.install({ time: new Date('2026-11-10T07:13:00Z') })
   await page.goto('/')
   await importWeather(page, '2026-11-10', 80, 'Mein Standort')
+  // Measured at rest: right after the page change the header still settles.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  )
   const kicker = await page.locator('.journal-date .kicker').boundingBox()
   const date = await page.locator('.journal-date .home-date').boundingBox()
   const label = await page.locator('.home-weather-label').boundingBox()

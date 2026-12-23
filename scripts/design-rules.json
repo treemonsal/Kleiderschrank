@@ -1,0 +1,6 @@
+{
+  "document": "design/REGELN.md",
+  "paths": ["src"],
+  "mascots": ["src/knopf.css", "src/Knopf.tsx"],
+  "exceptions": []
+}

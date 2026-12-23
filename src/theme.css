@@ -2829,7 +2829,7 @@ main[data-view='settings'] {
 }
 ::view-transition-old(*),
 ::view-transition-new(*) {
-  animation-duration: 320ms;
+  animation-duration: 300ms;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 ::view-transition-new(page-above) {
@@ -2887,18 +2887,13 @@ main[data-view='settings'] {
   background: var(--c-ground);
 }
 
-/* First start: the real product photos sit on a light square. */
-.starter-photo {
-  display: block;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: calc(var(--r-control) - 6px);
-  background: #f5f5f7;
-}
-.starter-photo img {
-  width: 100%;
-  height: 100%;
+/* First start: the whole piece shows; one that keeps its photo background
+   sits on a light square until it is cut out. */
+.starter-piece .garment-picture img {
   object-fit: contain;
+}
+.starter-piece .garment-picture:not(.is-cutout):has(img) {
+  background: #f5f5f7;
 }
 /* The category row only scrolls sideways, never up and down. */
 .wardrobe-filter-bar .category-tabs {

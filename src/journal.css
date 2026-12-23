@@ -755,7 +755,7 @@ details.outfit-reasons {
   border: 0;
   -webkit-mask: none;
   mask: none;
-  transition: background 600ms;
+  transition: background 300ms;
 }
 .return-today {
   margin-top: 8px;

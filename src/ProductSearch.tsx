@@ -3,6 +3,7 @@ import { Check, LoaderCircle, Plus, Search } from 'lucide-react'
 import { readAIConnection } from './cloud-ai'
 import { db, saveGarment, storageError, undoAddedGarment } from './db'
 import { haptic } from './haptics'
+import { packshotCutout } from './packshot-cutout'
 import { preparePhoto } from './photos'
 import { readPhotoPixels } from './photo-color'
 import { photoJobSettled, stopPhotoJob } from './photo-queue'
@@ -11,6 +12,7 @@ import {
   SearchError,
   cleanTitle,
   colorFromText,
+  cutoutColor,
   dominantColor,
   fetchProductImage,
   guessBrand,
@@ -95,8 +97,13 @@ export function ProductSearch({
       // Words beat pixels: "Schwarze Hose" is black even if the photo shows
       // a model in front of a brown wall.
       const named = colorFromText(result.title) || colorFromText(searched)
-      const color = named || dominantColor(await readPhotoPixels(photo))
-      const cutting = !!readAIConnection()?.enabled
+      // Most shop photos have a plain background: cut out here, without AI.
+      const cutout = await packshotCutout(file)
+      const color =
+        named ||
+        (cutout && cutoutColor(await readPhotoPixels(cutout))) ||
+        dominantColor(await readPhotoPixels(photo))
+      const cutting = !cutout && !!readAIConnection()?.enabled
       const id = await saveGarment(
         {
           name,
@@ -108,6 +115,7 @@ export function ProductSearch({
           notes: '',
           favorite: false,
           photo,
+          ...(cutout ? { cutout } : {}),
         },
         undefined,
         db,

@@ -21,6 +21,7 @@ import { haptic } from './haptics'
 import { TOP_LAYER_LABELS, topLayer } from './layers'
 import type { Garment } from './model'
 import { LaundryIcon } from './motion'
+import { packshotCutout } from './packshot-cutout'
 import { PairingSuggestions } from './PairingSuggestions'
 import { stopPhotoJob } from './photo-queue'
 import { ErrorMessage, GarmentPicture, Sheet } from './ui'
@@ -62,13 +63,6 @@ export function GarmentDetail({
   useEffect(() => () => cutWork.current?.abort(), [])
   /** A new try when the first cut-out failed or looks wrong. */
   async function recut() {
-    const connection = readAIConnection()
-    if (!connection?.enabled) {
-      setError(
-        'Freistellen braucht die kostenlose KI. Du schaltest sie in den Einstellungen ein.',
-      )
-      return
-    }
     const controller = new AbortController()
     cutWork.current = controller
     setCutting(true)
@@ -78,12 +72,25 @@ export function GarmentDetail({
       // photo on screen once the piece has been written again.
       const current = await db.garments.get(item.id)
       if (!current?.photo) return
-      const { cutout } = await analyzePhoto(
-        current.photo,
-        connection,
-        controller.signal,
-        'cutout',
-      )
+      // A shop photo needs no AI. Whoever taps again wants another result.
+      const plain = current.cutout
+        ? undefined
+        : await packshotCutout(current.photo)
+      const connection = readAIConnection()
+      if (!plain && !connection?.enabled)
+        throw new Error(
+          'Dieses Foto lässt sich nur mit der kostenlosen KI freistellen. Du schaltest sie in den Einstellungen ein.',
+        )
+      const cutout =
+        plain ??
+        (
+          await analyzePhoto(
+            current.photo,
+            connection!,
+            controller.signal,
+            'cutout',
+          )
+        ).cutout
       if (!cutout)
         throw new Error(
           'Das Freistellen hat kein Bild geliefert. Versuche es nochmals.',
