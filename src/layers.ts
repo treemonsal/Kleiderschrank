@@ -26,8 +26,16 @@ export function topLayer(
 ): TopLayer | undefined {
   if (item.category !== 'Oberteile') return undefined
   if (isTopLayer(item.layer)) return item.layer
-  return MID.test(item.name) ? 'mid' : 'base'
+  let layer = byName.get(item.name)
+  if (!layer) {
+    if (byName.size > 2000) byName.clear()
+    byName.set(item.name, (layer = layerFromText(item.name)))
+  }
+  return layer
 }
+// Asked for thousands of combinations per suggestion; the answer depends on
+// the name alone.
+const byName = new Map<string, TopLayer>()
 
 /** Name words only (search titles, AI names): a guess, never stored blindly. */
 export function layerFromText(text: string): TopLayer {

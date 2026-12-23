@@ -7,9 +7,21 @@ import {
   patternHarmony,
   seasonFor,
   seasonScore,
+  outfitTone,
   tooCasualFor,
   wornTogetherScore,
 } from './styling-rules'
+import {
+  dayNeeds,
+  jacketNeed,
+  layerScore,
+  pulloverDay,
+  unsuitable,
+  weatherScore,
+} from './weather-fit'
+import { rotation, type Turn } from './rotation'
+import { swapScores } from './swap-history'
+import { explainLook } from './look-reasons'
 import {
   acceptsRefinement,
   refinementChanges,
@@ -23,13 +35,8 @@ import {
   ratingWeight,
 } from './personalization'
 import { createCompatibilityScorer } from './outfit-compatibility'
-import {
-  recentPiecePenalty,
-  recentCombinationPenalty,
-  type RecentWear,
-} from './wear-history'
+import { recentCombinationPenalty, type RecentWear } from './wear-history'
 import type { WeatherDay } from './weather'
-import { warmthFit } from './warmth'
 import {
   outfitKey,
   isCompleteOutfit,
@@ -39,7 +46,22 @@ import {
   type Preferences,
 } from './outfit-model'
 
-const neutral = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
+/** Penalty by days since a piece was really worn (yesterday: 1). */
+const WORN = [4.5, 4.5, 2.2, 1.1, 0.6, 0.35, 0.2]
+/** The same without a journal, by the turns of rotation.ts. */
+const PAUSE = [0, 3.4, 1.4, 0.5]
+/** Shoes and jackets may be worn again; tops, trousers and dresses pause. */
+const PAUSE_WEIGHT: Record<Garment['category'], number> = {
+  Oberteile: 1,
+  Hosen: 1,
+  Kleider: 1,
+  Schuhe: 0.15,
+  Jacken: 0.05,
+  Accessoires: 0.08,
+}
+/** How many pairs and bases are worked out in full. */
+const BEST_PAIRS = 40
+const BEST_BASES = 32
 function noise(key: string, seed: number): number {
   let value = seed | 0
   for (let i = 0; i < key.length; i++)
@@ -128,6 +150,7 @@ export function generateOutfits(
       ? preferences.styleProfile
       : undefined
   const variety = profile?.variety ?? 'balanced'
+  const change = variety === 'familiar' ? 0.35 : variety === 'explore' ? 1.5 : 1
   const compatibility = createCompatibilityScorer(feedback)
   // Compared by combination: an entry's id also names its occasion.
   const rejected = new Set(
@@ -144,19 +167,90 @@ export function generateOutfits(
         ratingWeight(entry.updatedAt),
       ]),
   )
-  const likedItems = new Map<string, number>()
-  for (const entry of feedback.filter((entry) => entry.verdict === 'liked')) {
+  // Pieces that keep turning up in liked or turned down looks. One rejection
+  // says nothing about a single piece, „Zu auffällig“ never does.
+  const pieceVotes = new Map<string, number>()
+  const turnedDown = new Map<string, number>()
+  for (const entry of feedback) {
     const weight = ratingWeight(entry.updatedAt)
-    for (const id of entry.garmentIds)
-      likedItems.set(
-        id,
-        Math.min(1.5, (likedItems.get(id) || 0) + 0.3 * weight),
-      )
+    if (entry.verdict === 'liked')
+      for (const id of entry.garmentIds)
+        pieceVotes.set(
+          id,
+          Math.min(1.5, (pieceVotes.get(id) ?? 0) + 0.3 * weight),
+        )
+    else if (entry.reason !== 'bold' && entry.reason !== 'colors')
+      for (const id of entry.garmentIds)
+        turnedDown.set(id, (turnedDown.get(id) ?? 0) + weight)
   }
-  const season = seasonFor(history?.day ?? weather?.day ?? localDay(), weather)
-  const suitabilityCache = new Map<string, number>()
-  function suitability(item: Garment): number {
-    const cached = suitabilityCache.get(item.id)
+  const day = history?.day ?? weather?.day ?? localDay()
+  const season = seasonFor(day, weather)
+  const swaps = swapScores(preferences.swaps, day)
+  // „Wärmer“ asks for more than the day itself.
+  const needs = dayNeeds(
+    weather,
+    options.season !== 'Alle'
+      ? options.season
+      : history?.day
+        ? season
+        : undefined,
+    offset - (refinement?.intent === 'warmer' ? 8 : 0),
+  )
+  const jacket = needs
+    ? jacketNeed(needs)
+    : { must: false, wanted: false, benefit: 0 }
+
+  const isBase = (item: Garment) => topLayer(item) === 'base'
+  const isPullover = (item: Garment) => topLayer(item) === 'mid'
+  /** On mild days a single pullover may pause, in the cold it may not. */
+  const pulloverOptional = !needs || needs.mean >= 10
+  const turns = new Map<string, Turn>()
+  if (history?.turn !== undefined && !refinement) {
+    // Laundry stays in the order, so a wash day does not shuffle the turns.
+    const wearable = eligibleGarments(
+      items.map((item) =>
+        item.inLaundry ? { ...item, inLaundry: false } : item,
+      ),
+      options,
+      weather,
+      offset,
+    ).filter(
+      (item) =>
+        !unsuitable(item, needs) && !tooCasualFor(item, options.occasion),
+    )
+    const ids = (test: (item: Garment) => boolean) =>
+      wearable.filter(test).map((item) => item.id)
+    const separates =
+      wearable.some((item) => item.category === 'Oberteile') &&
+      wearable.some((item) => item.category === 'Hosen')
+    for (const order of [
+      rotation(ids(isBase), history.turn),
+      rotation(ids(isPullover), history.turn, {
+        minGroups: pulloverOptional ? 2 : 1,
+      }),
+      rotation(
+        ids((item) => item.category === 'Hosen'),
+        history.turn,
+        { shift: true },
+      ),
+      rotation(
+        ids((item) => item.category === 'Kleider'),
+        history.turn,
+        { minGroups: separates ? 3 : 1 },
+      ),
+      rotation(
+        ids((item) => item.category === 'Schuhe'),
+        history.turn,
+        { shift: true },
+      ),
+    ])
+      for (const [id, turn] of order) turns.set(id, turn)
+  }
+
+  // What a person likes about a piece; averaged over the look.
+  const tasteCache = new Map<string, number>()
+  function taste(item: Garment): number {
+    const cached = tasteCache.get(item.id)
     if (cached !== undefined) return cached
     const value =
       (item.favorite ? 1.5 : 0) +
@@ -167,38 +261,94 @@ export function generateOutfits(
       (options.style !== 'Alle' && item.styles.includes(options.style)
         ? 3
         : 0) +
-      occasionItemScore(item, options.occasion) +
       seasonScore(item, season) +
-      warmthFit(item, weather, offset) +
-      (likedItems.get(item.id) || 0) +
+      (pieceVotes.get(item.id) ?? 0) +
       personal.itemScore(item) +
-      Math.min(1, (wearCounts.get(item.id) ?? 0) * 0.2) -
-      recentPiecePenalty(item.id, history) *
-        (variety === 'familiar' ? 0.5 : variety === 'explore' ? 1.5 : 1)
-    suitabilityCache.set(item.id, value)
+      (variety === 'familiar'
+        ? Math.min(1, (wearCounts.get(item.id) ?? 0) * 0.2)
+        : 0)
+    tasteCache.set(item.id, value)
     return value
   }
+  // What the day says about a piece: weather, its turn, what was swapped or
+  // turned down again and again. Counts in full, never averaged away.
+  const journal = !!history?.last?.size
+  const dayCache = new Map<string, number>()
+  function dayScore(item: Garment): number {
+    const cached = dayCache.get(item.id)
+    if (cached !== undefined) return cached
+    const weight = PAUSE_WEIGHT[item.category]
+    const turn = turns.get(item.id)
+    const age = history?.pieces.get(item.id)
+    const pause = Math.max(
+      age === undefined ? 0 : (WORN[age] ?? 0),
+      turn ? (PAUSE[turn.rest] ?? 0) : 0,
+    )
+    const last = history?.last?.get(item.id)
+    const forgotten = !journal
+      ? 0
+      : last === undefined || last >= 21
+        ? 0.9
+        : last >= 14
+          ? 0.6
+          : last >= 8
+            ? 0.3
+            : 0
+    const value =
+      weatherScore(item, needs) +
+      occasionItemScore(item, options.occasion) * 0.8 -
+      (hasAlternative(item) ? pause * weight * change : 0) +
+      Math.max(turn?.due ?? 0, forgotten) * (weight === 1 ? 1 : 0.3) * change +
+      (item.favorite && weight === 1 ? 0.8 : 0) +
+      (swaps.get(item.id) ?? 0) -
+      Math.min(1.5, Math.max(0, (turnedDown.get(item.id) ?? 0) - 1) * 0.6)
+    dayCache.set(item.id, value)
+    return value
+  }
+  const slot = (item: Garment) => topLayer(item) ?? item.category
+  const slots = new Map<string, number>()
+  for (const item of eligible)
+    slots.set(slot(item), (slots.get(slot(item)) ?? 0) + 1)
+  /** The only pullover may be worn again; two of a kind take turns. */
+  const hasAlternative = (item: Garment) =>
+    item.category === 'Kleider' ||
+    (pulloverOptional && isPullover(item)) ||
+    (slots.get(slot(item)) ?? 0) > 1
+
   // Rank the whole wardrobe, then evaluate a preferred window first. A lazy
   // fallback below can still reach lower-ranked pieces after repeated rejections.
   function group(category: string): Garment[] {
     const locked = refinement?.lockedIds.find((id) =>
       items.some((item) => item.id === id && item.category === category),
     )
+    const current = (item: Garment) =>
+      !!refinement?.currentIds.includes(item.id)
     const inCategory = eligible.filter(
       (item) => item.category === category && (!locked || item.id === locked),
     )
+    // No shorts in the snow while long trousers are clean. Accessories and
+    // jackets that do not suit the day simply stay at home.
+    const suited = inCategory.filter(
+      (item) => current(item) || !unsuitable(item, needs),
+    )
+    const optional =
+      category === 'Accessoires' || (category === 'Jacken' && !jacket.must)
+    const usable = suited.length || optional ? suited : inCategory
     // A football jersey never goes to the office while anything else fits.
-    const dressed = inCategory.filter(
+    const dressed = usable.filter(
       (item) => !tooCasualFor(item, options.occasion),
     )
-    return (dressed.length ? dressed : inCategory).sort(
-      (a, b) =>
-        suitability(b) +
-          (refinement?.currentIds.includes(b.id) ? 1000 : 0) +
-          noise(b.id, seed) * 0.75 -
-          (suitability(a) +
-            (refinement?.currentIds.includes(a.id) ? 1000 : 0) +
-            noise(a.id, seed) * 0.75) || a.id.localeCompare(b.id),
+    const rank = new Map(
+      usable.map((item) => [
+        item.id,
+        taste(item) / 3 +
+          dayScore(item) +
+          (current(item) ? 1000 : 0) +
+          noise(item.id, seed) * 0.4,
+      ]),
+    )
+    return (dressed.length ? dressed : usable).sort(
+      (a, b) => rank.get(b.id)! - rank.get(a.id)! || a.id.localeCompare(b.id),
     )
   }
   const allTops = group('Oberteile'),
@@ -206,63 +356,91 @@ export function generateOutfits(
     shoes = group('Schuhe')
   // Pullovers go over a shirt (layers.ts): a pullover chosen as the top
   // gets the best shirt underneath; a shirt gets a pullover when it is cool.
-  const shirts = allTops.filter((item) => topLayer(item) === 'base')
-  const sweaters = allTops.filter((item) => topLayer(item) === 'mid')
-  // On a known warm day a pullover stays in the wardrobe (shirts suffice).
-  const warmDay = !!weather && weather.min + offset >= 17
-  const tops = warmDay && shirts.length ? shirts : allTops
+  const shirts = allTops.filter(isBase)
+  const pulloversByRank = allTops.filter(isPullover)
+  // On a warm day a pullover stays in the wardrobe (shirts suffice).
+  const cool = !!needs && pulloverDay(needs)
+  const tops = needs && !cool && shirts.length ? shirts : allTops
   const dresses = group('Kleider'),
     jackets = group('Jacken'),
     accessories = group('Accessoires')
-  const candidates: OutfitCandidate[] = []
+
+  /** Everything that depends on the pieces, not on the exact combination. */
+  function rate(selected: Garment[]): number {
+    let score = 0,
+      liking = 0,
+      count = 0
+    for (const item of selected) {
+      if (item.category === 'Accessoires') score += taste(item) * 0.25
+      else {
+        liking += taste(item)
+        count++
+      }
+      score += dayScore(item)
+      if (item.category === 'Jacken') score += jacket.benefit
+    }
+    score += liking / Math.max(1, count)
+    score += compatibility(selected).score
+    score += personal.lookScore(selected)
+    score += occasionLookScore(selected, options.occasion).score
+    score += patternHarmony(selected).score
+    score += outfitTone(selected).score
+    score += layerScore(selected, needs)
+    if (history?.together)
+      score += wornTogetherScore(selected, history.together)
+    // All normal score terms together stay below 100. Prefer the fewest
+    // edits among variants that actually fulfil the requested change.
+    if (refinement) score -= refinementChanges(selected, refinement) * 100
+    return score
+  }
+
+  interface Look {
+    selected: Garment[]
+    key: string
+    score: number
+  }
+  const candidates = new Map<string, Look>()
   const evaluatedBases = new Set<string>()
+  const hadJacket = refinementOriginal.some(
+    (item) => item.category === 'Jacken',
+  )
+  const layers: (Garment | undefined)[] = !jackets.length
+    ? [undefined]
+    : refinement
+      ? jacket.wanted || hadJacket
+        ? refinement.intent === 'warmer' || (hadJacket && jacket.wanted)
+          ? jackets
+          : [undefined, ...jackets]
+        : [undefined]
+      : jacket.must
+        ? jackets
+        : jacket.wanted
+          ? [undefined, ...jackets]
+          : [undefined]
+  // Accessory sets: one piece or a sensible mix (accessories.ts).
+  const wantsAccessory = options.includeAccessory && accessories.length > 0
+  const extras: Garment[][] = wantsAccessory
+    ? accessorySets(accessories, refinement ? 3 : 6)
+    : [[]]
+
+  /** The best complete version of a base: pullover, jacket and accessories. */
   function add(base: Garment[]): void {
     const baseKey = outfitKey(base.map((item) => item.id))
     if (evaluatedBases.has(baseKey)) return
     evaluatedBases.add(baseKey)
-    const needsLayer =
-      refinement?.intent === 'warmer' ||
-      refinement?.lockedIds.some((id) =>
-        items.some((item) => item.id === id && item.category === 'Jacken'),
-      ) ||
-      (weather
-        ? weather.min + offset < 15
-        : options.season === 'Herbst' || options.season === 'Winter')
-    // Evaluate accessories and layers together with the base. Keep the best complete
-    // version per base, so an unsuitable/random layer cannot hide a better alternative.
-    const layers: (Garment | undefined)[] =
-      needsLayer && jackets.length ? jackets : [undefined]
-    // A pullover over the shirt on cooler days (or when asked to be warmer).
-    const wearsShirt = base.some((item) => topLayer(item) === 'base')
-    const hasSweater = base.some((item) => topLayer(item) === 'mid')
-    const sweaterWeather =
-      refinement?.intent === 'warmer' ||
-      (weather
-        ? weather.min + offset < 17
-        : options.season === 'Herbst' || options.season === 'Winter')
-    const pullovers: (Garment | undefined)[] =
-      hasSweater && !wearsShirt && shirts.length
-        ? shirts.slice(0, 2)
-        : wearsShirt && !hasSweater && sweaterWeather && sweaters.length
-          ? [undefined, ...sweaters.slice(0, 2)]
+    const wearsShirt = base.some(isBase)
+    const hasPullover = base.some(isPullover)
+    const over: (Garment | undefined)[] =
+      hasPullover && !wearsShirt && shirts.length
+        ? shirts.slice(0, 3)
+        : wearsShirt &&
+            !hasPullover &&
+            pulloversByRank.length &&
+            (cool || refinement?.intent === 'warmer')
+          ? [undefined, ...pulloversByRank.slice(0, 3)]
           : [undefined]
-    // Accessory sets: one piece or a sensible mix (accessories.ts).
-    const extras: Garment[][] =
-      options.includeAccessory && accessories.length
-        ? accessorySets(accessories)
-        : [[]]
-    let winner: { selected: Garment[]; key: string; score: number } | undefined
-    function consider(
-      layer: Garment | undefined,
-      extra: Garment[],
-      pullover?: Garment,
-    ) {
-      const selected = [
-        ...base,
-        ...(pullover ? [pullover] : []),
-        ...(layer ? [layer] : []),
-        ...extra,
-      ]
+    function consider(pieces: Garment[], extra: Garment[]): Look | undefined {
+      const selected = extra.length ? [...pieces, ...extra] : pieces
       if (
         refinement &&
         (!selected.every((item) => eligibleIds!.has(item.id)) ||
@@ -273,197 +451,82 @@ export function generateOutfits(
       const key = outfitKey(selected.map((item) => item.id))
       if (rejected.has(key) || excluded.has(key)) return
       let score =
-        selected.reduce((sum, item) => sum + suitability(item), 0) /
-        selected.length
-      score += compatibility(selected).score
-      score += personal.lookScore(selected)
-      score += occasionLookScore(selected, options.occasion).score
-      score += patternHarmony(selected).score
-      score += wornTogetherScore(selected, history?.together)
-      score += 4 * (liked.get(key) ?? 0)
+        rate(selected) +
+        (variety === 'familiar' ? 5 : 3) * (liked.get(key) ?? 0)
       // A second or third accessory that fits finishes the outfit.
       if (extra.length > 1) score += 0.35 * (extra.length - 1)
       // The shirt under a pullover has to work on its own too, for when
       // the pullover comes off during the day.
-      const over = pullover
-        ? selected.find((item) => topLayer(item) === 'mid')
-        : undefined
-      if (over)
+      if (selected.some(isPullover) && selected.some(isBase))
         score +=
-          0.6 * compatibility(selected.filter((item) => item !== over)).score
+          0.6 *
+          Math.min(
+            0,
+            compatibility(selected.filter((item) => !isPullover(item))).score -
+              compatibility(selected).score,
+          )
       score +=
         noise(key, seed) * (variety === 'explore' ? 0.8 : 0.35) -
-        recentCombinationPenalty(key, history) *
-          (variety === 'familiar' ? 0.5 : variety === 'explore' ? 1.5 : 1)
-      // All normal score terms together stay below 100. Prefer the fewest
-      // edits among variants that actually fulfil the requested change.
-      if (refinement) score -= refinementChanges(selected, refinement) * 100
+        recentCombinationPenalty(key, history) * change
       return { selected, key, score }
     }
-    for (const pullover of pullovers)
-      for (const layer of layers.slice(0, 4))
-        for (const extra of extras) {
-          const candidate = consider(layer, extra, pullover)
-          if (
-            candidate &&
-            (!winner ||
-              candidate.score > winner.score ||
-              (candidate.score === winner.score && candidate.key < winner.key))
-          )
-            winner = candidate
-        }
-    const singles: Garment[][] =
-      options.includeAccessory && accessories.length
-        ? accessories.map((item) => [item])
-        : [[]]
-    if (!winner && (layers.length > 4 || singles.length > 3)) {
+    const dressed: { pieces: Garment[]; score: number }[] = []
+    for (const second of over)
+      for (const layer of layers.slice(0, 5)) {
+        const pieces = [
+          ...base,
+          ...(second ? [second] : []),
+          ...(layer ? [layer] : []),
+        ]
+        dressed.push({ pieces, score: wantsAccessory ? rate(pieces) : 0 })
+      }
+    if (wantsAccessory) dressed.sort((a, b) => b.score - a.score)
+    let winner: Look | undefined
+    // Accessories only for the best layers; the order hardly ever changes.
+    for (const { pieces } of wantsAccessory && !refinement
+      ? dressed.slice(0, 2)
+      : dressed)
+      for (const extra of extras) {
+        const look = consider(pieces, extra)
+        if (
+          look &&
+          (!winner ||
+            look.score > winner.score ||
+            (look.score === winner.score && look.key < winner.key))
+        )
+          winner = look
+      }
+    // An accessory that only adds noise stays off.
+    if (winner && wantsAccessory && !refinement)
+      for (const { pieces } of dressed.slice(0, 2)) {
+        const plain = consider(pieces, [])
+        if (plain && plain.score > winner.score + 0.6) winner = plain
+      }
+    if (!winner) {
       // A distinct blocked key belongs to exactly one base. Searching until the
       // first valid extension costs at most the blocked extensions plus one;
       // it does not materialize the potentially large layer/accessory product.
-      extensions: for (const layer of layers)
-        for (const extra of singles) {
-          winner = consider(layer, extra, pullovers[0])
-          if (winner) break extensions
-        }
+      const singles = wantsAccessory ? accessories.map((item) => [item]) : [[]]
+      extensions: for (const second of over)
+        for (const layer of layers)
+          for (const extra of singles) {
+            winner = consider(
+              [...base, ...(second ? [second] : []), ...(layer ? [layer] : [])],
+              extra,
+            )
+            if (winner) break extensions
+          }
     }
     if (!winner) return
-    const { selected, key, score } = winner
-    const ids = selected.map((item) => item.id)
-    const colors = [
-      ...new Set(selected.map((item) => item.color).filter(Boolean)),
-    ]
-    const accents = colors.filter((color) => !neutral.has(color))
-    const reasons = [
-      base[0].category === 'Kleider'
-        ? 'Kleid und Schuhe bilden die Basis.'
-        : 'Oberteil, Hose und Schuhe bilden die Basis.',
-    ]
-    if (
-      selected.some((item) => topLayer(item) === 'mid') &&
-      selected.some((item) => topLayer(item) === 'base')
-    )
-      reasons.push(
-        'Der Pullover kommt über das Shirt; das Shirt passt auch allein zu Hose und Schuhen.',
-      )
-    if (profile)
-      reasons.push(
-        `Dein Stilprofil berücksichtigt ${profile.colorMood === 'neutral' ? 'ruhige Farben' : profile.colorMood === 'colorful' ? 'mehr Farbakzente' : 'eine ausgewogene Farbwahl'} und ${variety === 'familiar' ? 'vertraute Outfits' : variety === 'explore' ? 'mehr Abwechslung' : 'eine Mischung aus Vertrautem und Neuem'}.`,
-      )
-    if (selected.some((item) => profile?.avoidColors.includes(item.color)))
-      reasons.push(
-        'Eine Farbe, die du seltener möchtest, ist hier enthalten. Sie wird schwächer gewichtet, bleibt bei wenig Auswahl aber möglich.',
-      )
-    if (personal.observations)
-      reasons.push(
-        'Deine Outfitbewertungen beeinflussen ähnliche erfasste Stilrichtungen und Farbkombinationen. Einzelne Bewertungen sind nur schwache Hinweise.',
-      )
-    if (personal.summary.colorfulness)
-      reasons.push(
-        'Dein Feedback „Zu auffällig“ gewichtet weniger erfasste Farbakzente stärker.',
-      )
-    if (!selected.every((item) => item.color))
-      reasons.push(
-        'Farbangaben fehlen teilweise; die Harmonie bitte selbst prüfen.',
-      )
-    else if (accents.length <= 1)
-      reasons.push(
-        'Neutrale Farben und höchstens ein Farbakzent halten das Outfit ruhig.',
-      )
-    else
-      reasons.push(
-        'Mehrere Farbakzente machen diesen Vorschlag bewusst lebhafter.',
-      )
-    const fit = compatibility(selected)
-    const dressCode = occasionLookScore(selected, options.occasion)
-    if (dressCode.note) reasons.push(dressCode.note)
-    const pattern = patternHarmony(selected)
-    if (pattern.note) reasons.push(pattern.note)
-    if (selected.some((item) => seasonScore(item, season) > 0))
-      reasons.push(`Stücke für ${season} sind bevorzugt.`)
-    if (wornTogetherScore(selected, history?.together) > 0)
-      reasons.push('Einige dieser Stücke hast du schon zusammen getragen.')
-    if (fit.colorNote) reasons.push(fit.colorNote)
-    if (fit.styleNote) reasons.push(fit.styleNote)
-    if (options.style !== 'Alle') {
-      const desired = options.style
-      const matches = selected.filter((item) =>
-        item.styles.some((style) => style === desired),
-      ).length
-      reasons.push(
-        matches
-          ? `${matches} Stücke passen laut deinen Angaben zum Stil ${options.style}.`
-          : `Für ${options.style} fehlen passende Stilangaben; dies ist eine Alternative.`,
-      )
-    }
-    if (
-      selected.some(
-        (item) =>
-          item.favorite ||
-          preferences.colors.includes(item.color) ||
-          item.styles.some((style) => preferences.styles.includes(style)),
-      )
-    )
-      reasons.push('Deine Favoriten oder Stilvorlieben wurden berücksichtigt.')
-    if (fit.sharedStyle)
-      reasons.push('Gemeinsame erfasste Stilrichtungen verbinden die Stücke.')
-    if (fit.familiar)
-      reasons.push(
-        'Einige dieser Stücke hast du bereits zusammen positiv bewertet.',
-      )
-    if (liked.has(key))
-      reasons.push('Diese Kombination hat dir bereits gefallen.')
-    if (selected.some((item) => (wearCounts.get(item.id) ?? 0) > 0))
-      reasons.push('Bereits bestätigte Tragetage wurden leicht gewichtet.')
-    if (history && (history.pieces.size || history.combinations.size))
-      reasons.push(
-        history.combinations.has(key)
-          ? 'Dieses Outfit wurde kürzlich getragen. Bei wenig Auswahl kann es erneut erscheinen.'
-          : 'Kürzlich getragene Kombinationen und Stücke erhalten weniger Gewicht.',
-      )
-    if (weather) {
-      reasons.push(
-        `Vorhersage: ${Math.round(weather.min)} bis ${Math.round(weather.max)} °C. Saison und Wärmegrad helfen bei der Auswahl; Material bleibt ungeprüft.`,
-      )
-      if (offset)
-        reasons.push(
-          offset < 0
-            ? 'Du frierst schnell: Schichten kommen früher dazu.'
-            : 'Dir ist schnell warm: Schichten kommen später dazu.',
-        )
-      if (weather.rain >= 50)
-        reasons.push(
-          'Regen ist möglich. Prüfe selbst, ob Schuhe und äussere Schicht wasserfest sind.',
-        )
-    }
-    if (
-      options.season !== 'Alle' &&
-      selected.some((item) => !item.seasons.length)
-    )
-      reasons.push('Einige Stücke haben noch keine Saisonangabe.')
-    if (
-      (weather
-        ? weather.min + offset < 15
-        : options.season === 'Winter' || options.season === 'Herbst') &&
-      !jackets.length
-    )
-      reasons.push(
-        weather
-          ? 'Eine passende Jacke fehlt für die kühlere Vorhersage. Prüfe die Wärme selbst.'
-          : 'Eine passende Jacke fehlt. Prüfe die Wärme selbst; Wetter ist nicht aktiviert.',
-      )
-    if (options.includeAccessory && !accessories.length)
-      reasons.push('Für diese Auswahl ist kein Accessoire vorhanden.')
-    candidates.push({ key, garmentIds: ids, reasons, score })
+    const known = candidates.get(winner.key)
+    if (!known || winner.score > known.score) candidates.set(winner.key, winner)
   }
   if (refinement) {
     // Search every single-base-piece edit before the usual ranked window, even
     // for a low-ranked piece beyond its first 18. Current layers/extras sort first.
-    const base = items
+    const base = refinementOriginal
       .filter(
-        (item) =>
-          refinement.currentIds.includes(item.id) &&
-          item.category !== 'Jacken' &&
-          item.category !== 'Accessoires',
+        (item) => item.category !== 'Jacken' && item.category !== 'Accessoires',
       )
       .sort(
         (a, b) =>
@@ -475,43 +538,59 @@ export function generateOutfits(
       for (const replacement of group(piece.category))
         add(base.map((item) => (item.id === piece.id ? replacement : item)))
   }
-  // Main ranking costs at most 18³ + 18² bases, each with 4 × 3 extensions.
-  for (const shoe of shoes.slice(0, 18)) {
-    for (const dress of dresses.slice(0, 18)) add([dress, shoe])
-    for (const top of tops.slice(0, 18))
-      for (const bottom of bottoms.slice(0, 18)) add([top, bottom, shoe])
-  }
-  if (candidates.length < 3) {
+  // First tops with trousers, then the best of them with shoes, then only the
+  // best bases with every layer. The full product would take seconds.
+  const best = (looks: Garment[][], limit: number) =>
+    looks
+      .map((pieces) => ({ pieces, score: rate(pieces) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((look) => look.pieces)
+  const pairs: Garment[][] = []
+  for (const top of tops.slice(0, 18))
+    for (const bottom of bottoms.slice(0, 18)) pairs.push([top, bottom])
+  const cores = [
+    ...best(pairs, BEST_PAIRS),
+    ...dresses.slice(0, 18).map((dress) => [dress]),
+  ]
+  for (const base of best(
+    cores.flatMap((core) => shoes.slice(0, 12).map((shoe) => [...core, shoe])),
+    BEST_BASES,
+  ))
+    add(base)
+  if (candidates.size < 3) {
     // Never claim the wardrobe is exhausted merely because its favourite first
     // 18 pieces were rejected. Stop after three feasible bases; every skipped
     // new base needs a distinct blocked combination (feedback is capped at 1000).
     remaining: for (const shoe of shoes) {
       for (const dress of dresses) {
         add([dress, shoe])
-        if (candidates.length >= 3) break remaining
+        if (candidates.size >= 3) break remaining
       }
       for (const top of tops)
         for (const bottom of bottoms) {
           add([top, bottom, shoe])
-          if (candidates.length >= 3) break remaining
+          if (candidates.size >= 3) break remaining
         }
     }
   }
-  candidates.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key))
-  const results: OutfitCandidate[] = []
+  const open = [...candidates.values()].sort(
+    (a, b) => b.score - a.score || a.key.localeCompare(b.key),
+  )
+  const results: Look[] = []
   // Prefer visibly different bases over three looks that only swap a shoe.
-  while (candidates.length && results.length < 3) {
-    let best = 0,
+  while (open.length && results.length < 3) {
+    let first = 0,
       bestScore = -Infinity
-    for (let index = 0; index < candidates.length; index++) {
-      const candidate = candidates[index]
+    for (let index = 0; index < open.length; index++) {
+      const candidate = open[index]
       const overlap = results.length
         ? Math.max(
             ...results.map(
               (result) =>
-                candidate.garmentIds.filter((id) =>
-                  result.garmentIds.includes(id),
-                ).length / candidate.garmentIds.length,
+                candidate.selected.filter((item) =>
+                  result.selected.includes(item),
+                ).length / candidate.selected.length,
             ),
           )
         : 0
@@ -519,11 +598,33 @@ export function generateOutfits(
         candidate.score -
         overlap * (variety === 'familiar' ? 3 : variety === 'explore' ? 8 : 5)
       if (score > bestScore) {
-        best = index
+        first = index
         bestScore = score
       }
     }
-    results.push(candidates.splice(best, 1)[0])
+    results.push(open.splice(first, 1)[0])
   }
-  return results
+  return results.map(({ selected, key, score }) => ({
+    key,
+    garmentIds: selected.map((item) => item.id),
+    score,
+    reasons: explainLook({
+      selected,
+      items,
+      options,
+      preferences,
+      weather,
+      season,
+      needs,
+      offset,
+      history,
+      turns,
+      jacketMissing: jacket.wanted && !jackets.length && !refinement,
+      accessoryMissing: options.includeAccessory && !accessories.length,
+      liked: liked.has(key),
+      ratings: personal.observations,
+      quieter: !!personal.summary.colorfulness,
+      fit: compatibility(selected),
+    }),
+  }))
 }

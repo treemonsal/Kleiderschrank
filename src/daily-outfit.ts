@@ -1,7 +1,8 @@
 import type { Garment } from './model'
 import type { CalendarEntry } from './calendar'
 import { wornCounts } from './calendar'
-import { recentWear } from './wear-history'
+import { recentWear, type RecentWear } from './wear-history'
+import { dayIndex } from './rotation'
 import {
   eligibleGarments,
   generateOutfits,
@@ -19,6 +20,31 @@ import {
 } from './outfit-model'
 import type { WeatherDay } from './weather'
 import { feedbackForOccasion } from './personalization'
+
+/**
+ * The days before the suggestion: confirmed wear plus a look that was picked
+ * by hand but never confirmed. Everything else is covered by the rotation.
+ */
+function dailyHistory(
+  calendar: CalendarEntry[],
+  outfits: SavedOutfit[],
+  preferences: Preferences,
+  day: string,
+): RecentWear {
+  const history = recentWear(calendar, outfits, day)
+  history.turn = dayIndex(day)
+  const picked = preferences.dailySelection
+  const age = picked ? dayIndex(day) - dayIndex(picked.day) : 0
+  if (
+    picked &&
+    age >= 1 &&
+    age <= 6 &&
+    !calendar.some((entry) => entry.day === picked.day)
+  )
+    for (const id of picked.garmentIds)
+      history.pieces.set(id, Math.min(history.pieces.get(id) ?? Infinity, age))
+  return history
+}
 
 export function chooseDailyOutfit(
   items: Garment[],
@@ -97,7 +123,7 @@ export function chooseDailyOutfit(
       }
   }
   // Stable on the same local day for the same wardrobe and preferences.
-  const seed = Number(day.replaceAll('-', ''))
+  const seed = dayIndex(day)
   const candidate = generateOutfits(
     items,
     options,
@@ -106,7 +132,7 @@ export function chooseDailyOutfit(
     seed,
     weather,
     wornCounts(calendar, outfits, day),
-    recentWear(calendar, outfits, day),
+    dailyHistory(calendar, outfits, preferences, day),
   )[0]
   return {
     garmentIds: candidate?.garmentIds ?? [],

@@ -76,6 +76,49 @@ export interface Harmony {
   note?: string
 }
 
+/** Black, white and grey count as one family, so do the earthy tones. */
+const FAMILY: Record<string, string> = {
+  Schwarz: 'Unbunt',
+  Weiss: 'Unbunt',
+  Grau: 'Unbunt',
+  Beige: 'Erdig',
+  Braun: 'Erdig',
+  Denim: 'Blau',
+  Rosa: 'Rot',
+}
+export const MAX_COLOR_FAMILIES = 3
+
+/**
+ * A calm look: at most three colour families, a neutral base and one accent.
+ * Blue trousers count as denim, so jeans with a red shirt is one accent.
+ */
+export function colorBalance(items: Pick<Garment, 'category' | 'color'>[]): {
+  score: number
+  families: number
+  accents: string[]
+} {
+  const known = items.filter((item) => item.color)
+  const colors = [...new Set(known.map(effectiveColor))]
+  const accents = colors.filter((color) => !isNeutral(color))
+  const families = new Set(colors.map((color) => FAMILY[color] ?? color)).size
+  let score =
+    accents.length <= 1 ? 3 : accents.length === 2 ? 0.5 : 1 - accents.length
+  score -= 2 * Math.max(0, families - MAX_COLOR_FAMILIES)
+  // Five or more different tones look restless even when each one is quiet.
+  score -= 0.5 * Math.max(0, colors.length - 4)
+  // Colour on top and below leaves nothing calm to hold on to.
+  const loud = (category: string) =>
+    known.some(
+      (item) => item.category === category && !isNeutral(effectiveColor(item)),
+    )
+  if (loud('Hosen') && loud('Oberteile')) score -= 0.8
+  return {
+    score: items.length ? (score * known.length) / items.length : 0,
+    families,
+    accents,
+  }
+}
+
 export function colorHarmony(
   items: Pick<Garment, 'category' | 'color'>[],
 ): Harmony {
