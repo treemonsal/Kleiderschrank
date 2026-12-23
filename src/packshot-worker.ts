@@ -1,4 +1,4 @@
-/* Counts the pixels of a shop photo away from the page, which stays smooth. */
+/* Cuts a shop photo out beside the page, which stays smooth meanwhile. */
 import type { PhotoPixels } from './photo-color'
 import { packshotPixels } from './packshot'
 

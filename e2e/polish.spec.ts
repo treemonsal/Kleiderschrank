@@ -205,6 +205,8 @@ test('Startbilder für das iPhone und deckende Statusleiste', async ({
 test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   page,
 }) => {
+  // With reduced motion no animation lifts the photos out of the black.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const png = await readFile('public/icon-192.png')
   await page.addInitScript(() => {
     ;(
@@ -222,8 +224,11 @@ test('Erster Start zeigt echte Fotos und speichert sie mit', async ({
   })
   await page.goto('/')
   const starter = page.getByRole('region', { name: 'Was besitzt du?' })
-  await expect(starter.locator('.garment-picture img')).toHaveCount(12)
+  const photos = starter.locator('.garment-picture img')
+  await expect(photos).toHaveCount(12)
   expect(loaded).toBe(12)
+  for (const photo of await photos.all())
+    await expect(photo).toHaveCSS('opacity', '1')
   await starter.getByRole('button', { name: 'Grauer Hoodie' }).click()
   await starter.getByRole('button', { name: '1 Stück hinzufügen' }).click()
   const photo = () =>

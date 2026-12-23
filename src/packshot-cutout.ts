@@ -3,7 +3,7 @@ import type { packshotPixels } from './packshot'
 
 type Piece = ReturnType<typeof packshotPixels>
 
-/** Counting takes a second on a slow phone, so it runs beside the page. */
+/** Takes a second on a slow phone, so it runs beside the page. */
 function inBackground(pixels: PhotoPixels): Promise<Piece> {
   return new Promise<Piece>((resolve, reject) => {
     const worker = new Worker(
@@ -45,7 +45,7 @@ export async function packshotCutout(
       canvas.height,
     )
     const pixels = { data, width, height }
-    // Without workers the page counts itself.
+    // Without workers the page does the work itself.
     const piece = await inBackground(pixels).catch(async () =>
       (await import('./packshot')).packshotPixels(pixels),
     )
