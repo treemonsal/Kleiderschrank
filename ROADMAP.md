@@ -1,5 +1,9 @@
 # Entwicklungsplan
 
+## Version 0.51.1 – Auch die alten Stücke ohne weissen Kasten
+
+- [x] Stücke aus früheren Versionen nach dem Start einmal ohne KI freistellen
+
 ## Version 0.51.0 – Kleider ohne weissen Kasten, feste Designregeln
 
 - [x] Produktfotos auf dem Gerät freistellen, ohne KI und ohne Kontingent

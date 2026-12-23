@@ -103,13 +103,18 @@ export function holdPhotoJob(id: string): () => void {
   }
 }
 
+/** Waits until the piece is no longer open in the editor. */
+export async function whenClosed(id: string) {
+  while (held.has(id)) await held.get(id)!.free
+}
+
 async function write(id: string, revision: string, part: AIPartial) {
   const job = await db.photoJobs.get(id)
   const color =
     part.cutout && job?.colorFromCutout
       ? cutoutColor(await readPhotoPixels(part.cutout).catch(() => null))
       : ''
-  while (held.has(id)) await held.get(id)!.free
+  await whenClosed(id)
   try {
     await applyPhotoPart(id, revision, { ...part, ...(color && { color }) })
   } catch {

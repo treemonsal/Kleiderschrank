@@ -323,6 +323,64 @@ test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
   expect(seen.light).toBe(0)
 })
 
+test('Ein Stück aus einer alten Version verliert den weissen Kasten nach dem Start', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(
+    page.getByRole('region', { name: 'Was besitzt du?' }),
+  ).toBeVisible()
+  const shirt = (await shopShirt(page)).toString('base64')
+  await page.evaluate(async (photo) => {
+    const stamp = '2026-11-02T08:00:00.000Z'
+    const blob = await (await fetch(`data:image/jpeg;base64,${photo}`)).blob()
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('mystyle-private-wardrobe')
+      open.onsuccess = () => {
+        const write = open.result.transaction('garments', 'readwrite')
+        write.objectStore('garments').put({
+          id: 'altes-hemd',
+          name: 'Altes Hemd',
+          category: 'Oberteile',
+          color: 'Blau',
+          brand: '',
+          seasons: [],
+          styles: [],
+          notes: '',
+          favorite: false,
+          photo: blob,
+          createdAt: stamp,
+          updatedAt: stamp,
+        })
+        write.oncomplete = () => {
+          open.result.close()
+          resolve()
+        }
+        write.onerror = () => reject(write.error)
+      }
+    })
+  }, shirt)
+  await page.reload()
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  const piece = page.locator('.garment-grid .garment-picture')
+  await expect(piece).toHaveCount(1)
+  await expect(piece).toHaveClass(/is-cutout/)
+
+  // Back to the original by hand: the next start leaves it alone.
+  await piece.click()
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click()
+  await page.getByText('Hintergrund mit KI entfernen').click()
+  await page.getByRole('button', { name: 'Originalfoto verwenden' }).click()
+  await page.getByRole('button', { name: 'Änderungen speichern' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(piece).not.toHaveClass(/is-cutout/)
+  await page.reload()
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  await expect(piece).toHaveCount(1)
+  await page.waitForTimeout(4_000)
+  await expect(piece).not.toHaveClass(/is-cutout/)
+})
+
 test('Ein Browser ohne Hintergrundprozesse stellt Produktfotos trotzdem frei', async ({
   page,
 }) => {
