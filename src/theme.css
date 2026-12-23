@@ -3320,29 +3320,45 @@ img,
   font-size: 1.05rem;
   font-weight: 600;
 }
-/* Push and pop: the page slides; header and tab bar stay where they are. */
-main#main-content {
-  view-transition-name: page;
+/* Push and pop: only the page slides. Header and tab bar are not captured,
+   so nothing covers them and taps there work at once. Two names keep each
+   page at its own scroll position; the upper page is opaque. */
+:root {
+  view-transition-name: none;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
+main[data-view='wardrobe'] {
+  view-transition-name: page-below;
 }
-::view-transition-old(page),
-::view-transition-new(page) {
+main[data-view='journal'],
+main[data-view='settings'] {
+  view-transition-name: page-above;
+}
+::view-transition {
+  pointer-events: none;
+  clip-path: inset(var(--page-top, 0) 0 var(--page-bottom, 0) 0);
+}
+::view-transition-group(page-above) {
+  z-index: 1;
+}
+::view-transition-old(page-above),
+::view-transition-new(page-above) {
+  background: var(--c-ground);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
   animation-duration: 320ms;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
-html[data-nav='push']::view-transition-new(page) {
+::view-transition-new(page-above) {
   animation-name: page-in-right;
 }
-html[data-nav='push']::view-transition-old(page) {
+::view-transition-old(page-below) {
   animation-name: page-out-left;
 }
-html[data-nav='pop']::view-transition-new(page) {
+::view-transition-new(page-below) {
   animation-name: page-in-left;
 }
-html[data-nav='pop']::view-transition-old(page) {
+::view-transition-old(page-above) {
   animation-name: page-out-right;
 }
 @keyframes page-in-right {
