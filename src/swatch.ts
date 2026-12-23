@@ -21,6 +21,14 @@ export function colorHex(color?: string): string {
   return COLORS.find((item) => item.name === color)?.hex ?? UNKNOWN
 }
 
+/** Light cloth needs a dark drawing on it, dark cloth a light one. */
+export function isLightCloth(color?: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((at) =>
+    parseInt(colorHex(color).slice(at, at + 2), 16),
+  )
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170
+}
+
 /** CSS background for a cloth swatch of the given piece. */
 export function swatch(item: { color?: string; category: Category }): string {
   return `${WEAVE[item.category]}, ${colorHex(item.color)}`

@@ -27,7 +27,7 @@ test('Erster Start: Grundstücke antippen und gemeinsam hinzufügen, mit Google-
     page.getByRole('region', { name: 'Was besitzt du?' }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }).getByRole('button', {
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }).getByRole('button', {
       name: 'Blaue Jeans öffnen',
       exact: true,
     }),
@@ -347,4 +347,36 @@ test('Ein geplantes Outfit lässt sich mit einem Tipp entfernen und zurückholen
   await expect(
     page.getByRole('button', { name: 'Planung entfernen' }),
   ).toHaveCount(0)
+})
+
+test('Stilprofil springt unter die Kopfzeile, die Einstellungen beginnen oben', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const starter = page.getByRole('region', { name: 'Was besitzt du?' })
+  await starter.getByRole('button', { name: 'Blaue Jeans' }).click()
+  await starter.getByRole('button', { name: '1 Stück hinzufügen' }).click()
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  await page.getByRole('button', { name: 'Stilprofil', exact: true }).click()
+  const section = page.locator('#style-profile')
+  await expect(section).toBeVisible()
+  const gap = () =>
+    page.evaluate(() => {
+      const bottom = document
+        .querySelector('.app-header')!
+        .getBoundingClientRect().bottom
+      const top = document
+        .querySelector('#style-profile')!
+        .getBoundingClientRect().top
+      return Math.round(top - bottom)
+    })
+  await expect.poll(gap).toBeGreaterThanOrEqual(0)
+  await page.getByRole('button', { name: 'Zurück zum Profil' }).click()
+  await page
+    .getByRole('button', { name: 'Einstellungen öffnen', exact: true })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: 'Einstellungen', exact: true }),
+  ).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })

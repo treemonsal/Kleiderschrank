@@ -154,7 +154,7 @@ test('Stilcheck wirkt auf den ersten Look, bleibt gespeichert und kann später b
     if (request.url().startsWith('https://')) external.push(request.url())
   })
   await completeStyleCheck(page)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await expect(
     look.getByRole('button', { name: 'Blaues Hemd öffnen', exact: true }),
   ).toBeVisible()
@@ -226,25 +226,25 @@ test('Später verschwindet dauerhaft und lässt den Stilcheck unter Mehr erreich
   ).toBeVisible()
 })
 
-test('Tageslook lässt sich mit Grund ablehnen und die Bewertung gezielt zurücknehmen', async ({
+test('Tagesoutfit lässt sich mit Grund ablehnen und die Bewertung gezielt zurücknehmen', async ({
   page,
 }) => {
   await page.goto('/')
   await importData(page)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   const before = await look.locator('.outfit-piece').allTextContents()
   await look
-    .getByRole('button', { name: 'Tageslook: Passt nicht', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Passt nicht', exact: true })
     .click()
   await expect(look.getByText('Grund angeben, freiwillig')).toBeVisible()
   await look
-    .getByRole('button', { name: 'Tageslook: Passt nicht', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Passt nicht', exact: true })
     .click()
   await expect(look.getByText('Grund angeben, freiwillig')).toHaveCount(0)
   expect((await exported(page)).feedback).toHaveLength(0)
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await look
-    .getByRole('button', { name: 'Tageslook: Passt nicht', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Passt nicht', exact: true })
     .click()
   await look
     .getByRole('button', { name: 'Farben passen nicht', exact: true })
@@ -294,7 +294,7 @@ test('Likes bleiben nach Neustart erhalten und Zurücksetzen schützt das Stilpr
   await importData(page)
   await completeStyleCheck(page)
   const like = page.getByRole('button', {
-    name: 'Tageslook: Gefällt mir',
+    name: 'Tagesoutfit: Gefällt mir',
     exact: true,
   })
   await expect(like.locator('svg')).toHaveAttribute('fill', 'none')
@@ -338,7 +338,7 @@ test('Profil und Feedback sind per Sicherung auf einem zweiten Gerät nutzbar', 
   await importData(page)
   await completeStyleCheck(page)
   await page
-    .getByRole('button', { name: 'Tageslook: Gefällt mir', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Gefällt mir', exact: true })
     .click()
   const data = await exported(page)
   const context = await newDevice()
@@ -353,7 +353,10 @@ test('Profil und Feedback sind per Sicherung auf einem zweiten Gerät nutzbar', 
     other.getByRole('region', { name: 'Persönlicher Stilcheck' }),
   ).not.toBeVisible()
   await expect(
-    other.getByRole('button', { name: 'Tageslook: Gefällt mir', exact: true }),
+    other.getByRole('button', {
+      name: 'Tagesoutfit: Gefällt mir',
+      exact: true,
+    }),
   ).toHaveAttribute('aria-pressed', 'true')
   const restored = await exported(other)
   expect(restored.preferences.styleProfile).toEqual(

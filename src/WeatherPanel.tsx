@@ -7,6 +7,7 @@ import {
   loadWeather,
   roundedLocation,
   searchLocations,
+  temperatureRange,
   weatherFresh,
   weatherLabel,
   type WeatherDay,
@@ -263,7 +264,7 @@ export function WeatherPanel({
                 </select>
               </label>
               <p className="weather-temperature">
-                {Math.round(selectedDay.min)}–{Math.round(selectedDay.max)} °C{' '}
+                {temperatureRange(selectedDay)}{' '}
                 <span>{weatherLabel(selectedDay.code)}</span>
               </p>
               <p className="weather-message">

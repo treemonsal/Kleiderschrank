@@ -68,11 +68,18 @@ export function JournalView({
       <div className="journal-stats">
         <div>
           <strong>{monthEntries.length}</strong>
-          <span>Tragetage im {monthName}</span>
+          <span>
+            {monthEntries.length === 1 ? 'Tragetag' : 'Tragetage'} im{' '}
+            {monthName}
+          </span>
         </div>
         <div>
           <strong>{monthPieces}</strong>
-          <span>verschiedene Stücke getragen</span>
+          <span>
+            {monthPieces === 1
+              ? 'Stück getragen'
+              : 'verschiedene Stücke getragen'}
+          </span>
         </div>
       </div>
       <ForgottenShelf items={items} wear={wear} today={today} onOpen={onOpen} />

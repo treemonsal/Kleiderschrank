@@ -251,7 +251,6 @@ export function StylistChat({
     <Sheet
       className="chat-sheet"
       title="Stylist"
-      eyebrow="Chat"
       dirty={interviewDirty}
       closeDisabled={saving || interviewBusy}
       onClose={close}

@@ -249,7 +249,7 @@ export function Editor({
   return (
     <Sheet
       title={item ? 'Stück bearbeiten' : 'Neues Stück'}
-      eyebrow={storedCount ? `${storedCount} gespeichert` : 'Kleiderschrank'}
+      eyebrow={storedCount ? `${storedCount} gespeichert` : undefined}
       className="has-sheet-footer"
       onClose={onClose}
       dirty={dirty}
@@ -620,7 +620,7 @@ export function Editor({
               checked={!!draft.inLaundry}
               onChange={(event) => update('inLaundry', event.target.checked)}
             />
-            In der Wäsche · aus neuen Vorschlägen ausblenden
+            In der Wäsche, nicht vorschlagen
           </label>
           <label className="field">
             Notizen

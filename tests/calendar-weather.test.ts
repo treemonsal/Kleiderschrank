@@ -28,6 +28,7 @@ import {
   parseForecast,
   roundedLocation,
   searchLocations,
+  temperatureRange,
   weatherFresh,
   type WeatherDay,
 } from '../src/weather'
@@ -366,6 +367,30 @@ describe('Wetterdaten und explizite Netzwerkanfragen', () => {
     await expect(loadWeather(roundedLocation('Test', 47, 8))).rejects.toThrow(
       '503',
     )
+  })
+  it('nennt einen Ort, der gleich heisst wie der Kanton, nur einmal', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          results: [
+            {
+              name: 'Zürich',
+              admin1: 'Zürich',
+              country: 'Schweiz',
+              latitude: 47.37,
+              longitude: 8.55,
+            },
+          ],
+        }),
+      ),
+    )
+    expect((await searchLocations('Zürich'))[0].name).toBe('Zürich, Schweiz')
+  })
+  it('schreibt Temperaturen so, dass ein Minus eindeutig bleibt', () => {
+    expect(temperatureRange({ min: -2.4, max: 4.2 })).toBe('\u22122 bis 4°')
+    expect(temperatureRange({ min: -7, max: -3 })).toBe('\u22127 bis \u22123°')
+    expect(temperatureRange({ min: -0.3, max: 0.2 })).toBe('0°')
   })
   it('ergänzt bei kühlem Wetter nur eine vorhandene Jacke und erklärt Regen', () => {
     const weather: WeatherDay = {

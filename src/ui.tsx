@@ -4,7 +4,7 @@ import { CircleAlert, Heart, Hourglass, LoaderCircle, X } from 'lucide-react'
 import type { Garment } from './model'
 import type { PhotoState } from './photo-plan'
 import { GarmentSketch } from './GarmentSketch'
-import { swatch } from './swatch'
+import { isLightCloth, swatch } from './swatch'
 import { useSheetMotion } from './useSheetMotion'
 
 function usePhotoUrl(photo?: Blob) {
@@ -126,7 +126,7 @@ export function GarmentPicture({
   // Without a photo the piece reads as a cloth swatch in its recorded colour.
   const placeholder = (
     <div
-      className="photo-placeholder is-swatch"
+      className={`photo-placeholder is-swatch${isLightCloth(item.color) ? ' is-light' : ''}`}
       data-color={item.color || undefined}
       style={{ background: swatch(item) }}
     >

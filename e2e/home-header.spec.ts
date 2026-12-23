@@ -64,7 +64,7 @@ for (const width of [320, 375, 390, 430])
         name: 'Wetter anzeigen und Ort ändern',
         exact: true,
       })
-      await expect(weather).toContainText('7°–13°')
+      await expect(weather).toContainText('7 bis 13°')
       const date = page.locator('.journal-day-head .home-date')
       const dateBox = (await date.boundingBox())!
       const weatherBox = (await weather.boundingBox())!

@@ -488,12 +488,6 @@ button:disabled {
   font: inherit;
   font-size: 16px;
 }
-.context-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 999px;
-}
 .page-heading > p:last-child {
   line-height: 1.25;
 }
@@ -655,6 +649,10 @@ details.outfit-reasons {
   opacity: 0.35;
   color: var(--color-text);
 }
+.photo-placeholder.is-swatch.is-light .garment-sketch {
+  opacity: 0.5;
+  color: #141413;
+}
 .photo-placeholder.is-swatch .placeholder-category {
   display: none;
 }
@@ -781,24 +779,7 @@ details.outfit-reasons {
   margin: 0 0 3px;
 }
 .daily-context {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
   margin: -12px 0 14px;
-}
-.context-chip {
-  padding: 0;
-  min-height: 0;
-  background: none;
-  border: 0;
-  font-weight: 400;
-}
-.context-chip svg {
-  display: none;
-}
-.context-chip + .context-chip::before {
-  content: '·';
-  margin: 0 6px;
 }
 
 /* The pieces of the look. */
@@ -1028,10 +1009,6 @@ details.outfit-reasons p {
 }
 .saved-outfit-heading h2 {
   line-height: 1.15;
-}
-.look-number {
-  font-variant-numeric: tabular-nums;
-  margin-right: 4px;
 }
 .outfit-piece {
   background: none;

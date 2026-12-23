@@ -6,6 +6,9 @@ import type { WeatherDay } from './weather'
 import type { RecentWear } from './wear-history'
 import { replacementChoices, swapDailyPiece } from './outfit-customization'
 import { storageError } from './db'
+/** A handful of pieces is quicker to look through than to search. */
+const SEARCH_FROM = 8
+
 export function OutfitSwap({
   items,
   ids,
@@ -37,7 +40,7 @@ export function OutfitSwap({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const target = items.find((item) => item.id === targetId)
-  const choices = useMemo(
+  const available = useMemo(
     () =>
       replacementChoices(
         items,
@@ -48,44 +51,33 @@ export function OutfitSwap({
         feedback,
         weather,
         history,
-      ).filter((item) =>
-        `${item.name} ${item.brand} ${item.color}`
-          .toLocaleLowerCase('de')
-          .includes(query.trim().toLocaleLowerCase('de')),
       ),
-    [
-      items,
-      ids,
-      targetId,
-      options,
-      preferences,
-      feedback,
-      weather,
-      history,
-      query,
-    ],
+    [items, ids, targetId, options, preferences, feedback, weather, history],
+  )
+  const wanted = query.trim().toLocaleLowerCase('de')
+  const choices = available.filter((item) =>
+    `${item.name} ${item.brand} ${item.color}`
+      .toLocaleLowerCase('de')
+      .includes(wanted),
   )
   return (
     <Sheet
       title={`${target?.name ?? 'Stück'} austauschen`}
-      eyebrow="Austauschen"
       onClose={() => {
         if (!busy) onClose()
       }}
     >
-      <p className="muted swap-intro">
-        Wähle ein verfügbares Stück derselben Kategorie. Das restliche Outfit
-        bleibt erhalten. Getragene Tage werden hier nicht geändert.
-      </p>
-      <label className="field">
-        Alternative suchen
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Name, Marke oder Farbe"
-        />
-      </label>
+      {available.length > SEARCH_FROM && (
+        <label className="field">
+          Suchen
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Name, Marke oder Farbe"
+          />
+        </label>
+      )}
       <div className="swap-choices">
         {choices.slice(0, 50).map((item) => (
           <button
@@ -109,9 +101,7 @@ export function OutfitSwap({
                       ? preferences.dailySelection.updatedAt
                       : null,
                 })
-                notify(
-                  'Dein Stück ist ausgetauscht. Der Rest des Outfits bleibt erhalten.',
-                )
+                notify(`${item.name} ist jetzt im Outfit.`)
                 onClose()
               } catch (error) {
                 setError(storageError(error))
@@ -133,9 +123,9 @@ export function OutfitSwap({
       </div>
       {!choices.length && (
         <p role="status" className="muted">
-          Keine verfügbare Alternative für diese Auswahl. Prüfe deinen
-          Suchbegriff, ergänze ein Stück oder markiere gewaschene Kleidung als
-          sauber.
+          {available.length
+            ? 'Nichts gefunden.'
+            : 'Kein anderes passendes Stück ist sauber und verfügbar.'}
         </p>
       )}
       {choices.length > 50 && (

@@ -224,12 +224,15 @@ export default function App() {
     }
   }, [])
   function navigate(next: View, after?: () => void) {
+    const pushed = (v: View) => v === 'journal' || v === 'settings'
     // Commit before scroll/focus actions so they target the selected page.
     const go = () => {
       cancelScroll.current?.()
       scrollPositions.current[view] = window.scrollY
+      // Tabs return to where they were; a page pushed from the profile opens
+      // at its top.
       const top =
-        next === view || after ? 0 : (scrollPositions.current[next] ?? 0)
+        next === view || pushed(next) ? 0 : (scrollPositions.current[next] ?? 0)
       flushSync(() => setView(next))
       if (next !== view)
         document.getElementById('main-content')?.focus({ preventScroll: true })
@@ -238,7 +241,6 @@ export default function App() {
     }
     // Journal and settings slide in from the right and back out, like an
     // iOS navigation stack; the tabs themselves switch at once, as on iOS.
-    const pushed = (v: View) => v === 'journal' || v === 'settings'
     const slides =
       (view === 'wardrobe' && pushed(next)) ||
       (pushed(view) && next === 'wardrobe')

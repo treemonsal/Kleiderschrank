@@ -128,15 +128,17 @@ export function GarmentDetail({
             )}
           </div>
           <div className="detail-wear">
-            <p className="detail-count">
-              {wear?.count ?? 0}
-              <span>× getragen</span>
-            </p>
-            <p className="muted">
-              {wear?.lastWorn
-                ? `zuletzt ${lastWorn(wear.lastWorn)}`
-                : 'noch nie getragen'}
-            </p>
+            {wear?.lastWorn ? (
+              <>
+                <p className="detail-count">
+                  {wear.count}
+                  <span>× getragen</span>
+                </p>
+                <p className="muted">zuletzt {lastWorn(wear.lastWorn)}</p>
+              </>
+            ) : (
+              <p className="muted">Noch nie getragen</p>
+            )}
             {item.archivedAt && (
               <p className="detail-archived">
                 Aussortiert am{' '}

@@ -1,5 +1,15 @@
 # MyStyle
 
+## Version 0.50.0 – Aufgeräumt
+
+- Was du selber einträgst, gewinnt immer: Die Foto-KI überschreibt keinen getippten Namen und keine gewählte Farbe mehr. «KI überspringen» sendet danach wirklich nichts mehr.
+- Mehr als 30 Fotos auf einmal: Die App sagt, welche sie nicht übernommen hat, statt sie still wegzulassen.
+- Das Temperaturempfinden gilt auch beim Tauschen, bei der Tagesauswahl und im Chat.
+- «Stilprofil» springt unter die Kopfzeile statt dahinter; Journal und Einstellungen öffnen immer oben.
+- Temperaturen stehen als «−2 bis 4°», Orte ohne doppelte Teile («Zürich, Schweiz»), Wochentage normal geschrieben.
+- Kleiderzeichnungen sind auch auf weissem und beigem Stoff sichtbar. Kleine Titel über Titeln, Nummern vor Outfits und doppelte Meldungen sind weg.
+- Der Modus für mehr Kontrast wirkt wieder.
+
 ## Version 0.49.0 – Knopf, schnelles Erfassen, bessere Vorschläge
 
 - Knopf, ein Mantelknopf mit Garn, steht auf Home neben dem Wetter und trägt, was der Tag verlangt: Schal ab 10 Grad im Tagesmittel, Mütze ab 4 Grad, Handschuhe bei Frost, Schirm ab 50 Prozent Regen, Sonnenbrille bei klarem Himmel, Hut ab 27 Grad. Nach «Heute getragen» freut er sich, ab 23 Uhr schläft er. Im Wetterblatt steht, was man mitnehmen soll. Ohne aktuelle Vorhersage trägt er nichts.

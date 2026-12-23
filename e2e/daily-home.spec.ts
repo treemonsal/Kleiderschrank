@@ -48,7 +48,7 @@ async function importData(page: Page, extra: Record<string, unknown> = {}) {
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(
     page
-      .getByRole('region', { name: 'Dein Tageslook' })
+      .getByRole('region', { name: 'Dein Tagesoutfit' })
       .locator('.outfit-piece')
       .first(),
   ).toBeVisible()
@@ -139,7 +139,7 @@ async function swipe(target: Locator, dx: number, dy = 0, startX = 195) {
 test.use({ timezoneId: 'Europe/Zurich' })
 // Network mocks use page.route, which a controlling service worker bypasses.
 test.use({ serviceWorkers: 'block' })
-test('Tageslook erscheint ohne Klick und bleibt beim Neustart stabil', async ({
+test('Tagesoutfit erscheint ohne Klick und bleibt beim Neustart stabil', async ({
   page,
 }, info) => {
   await page.clock.install({ time: new Date(now) })
@@ -149,7 +149,7 @@ test('Tageslook erscheint ohne Klick und bleibt beim Neustart stabil', async ({
   })
   await page.goto('/')
   await importData(page)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await expect(
     look.getByRole('heading', { name: 'Dein Outfit für heute' }),
   ).toBeVisible()
@@ -183,7 +183,7 @@ test('Wetterauswahl auf der Startseite speichert und schliesst, Einstellung blei
   await importData(page)
   expect(calls).toEqual([])
   await pickWeather(page)
-  await expect(page.locator('.home-weather')).toContainText('5°–9°')
+  await expect(page.locator('.home-weather')).toContainText('5 bis 9°')
   await expect(page.locator('.home-weather')).toContainText('Regen')
   // Knopf replaced the weather symbol: he is dressed for the rain.
   await expect(page.locator('.home-weather .knopf')).toBeVisible()
@@ -237,7 +237,7 @@ test('Wischen wechselt Tage auf Heute und lässt Tabs, vertikales Scrollen, Eing
 }) => {
   await page.clock.install({ time: new Date(now) })
   await page.goto('/')
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await swipe(page.locator('.daily-look'), 120)
   await expect(look).toHaveAttribute('data-day', '2026-10-14')
   await expect(
@@ -304,7 +304,7 @@ test('Native Touch-Geste im mobilen Chromium wechselt den Tag und behält die St
     touchPoints: [],
   })
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }),
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }),
   ).toHaveAttribute('data-day', '2026-10-16')
   await expect(
     page.getByRole('button', { name: 'Home', exact: true }),
@@ -332,7 +332,7 @@ test('Native Tagesgeste über einem Outfitfoto öffnet keine Kleidungsdetails', 
     .getByRole('button', { name: 'Hinweis schliessen', exact: true })
     .click()
   const photo = page
-    .getByRole('region', { name: 'Dein Tageslook' })
+    .getByRole('region', { name: 'Dein Tagesoutfit' })
     .locator('.outfit-piece')
     .first()
   await photo.scrollIntoViewIfNeeded()
@@ -353,7 +353,7 @@ test('Native Tagesgeste über einem Outfitfoto öffnet keine Kleidungsdetails', 
     touchPoints: [],
   })
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }),
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }),
   ).toHaveAttribute('data-day', '2026-10-16')
   await expect(page.getByRole('dialog')).not.toBeVisible()
 })
@@ -468,7 +468,7 @@ for (const width of [375, 390, 430]) {
         color: ['Weiss', 'Blau', 'Schwarz', 'Beige', 'Grau'][index],
       })),
     })
-    const look = page.getByRole('region', { name: 'Dein Tageslook' })
+    const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
     await look
       .getByRole('button', { name: 'Heute getragen', exact: true })
       .click()
@@ -550,7 +550,7 @@ test('Vergangene Pläne und zukünftige Outfits bleiben klar von bestätigter Hi
   }))
   await importData(page, { outfits, calendar })
   await swipe(page.locator('.daily-look'), 120)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await expect(
     look.getByText('Geplant · nicht bestätigt', { exact: true }),
   ).toBeVisible()
@@ -584,7 +584,7 @@ test('Ein Teil tauschen bleibt nach Neustart erhalten, der Rest bleibt gleich un
   await importData(page, {
     garments: [...garments, { ...extraTop, photo, cutout: photo }],
   })
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   const before = await look.locator('.figure-caption > span').allTextContents()
   const oldTop = before.find(
       (name) => name === 'Hemd' || name === 'Poloshirt',
@@ -653,7 +653,7 @@ test('Wäsche-Status übersteht Neustart und Bearbeitung, filtert Vorschläge un
   await page.goto('/')
   await importData(page)
   await page
-    .getByRole('region', { name: 'Dein Tageslook' })
+    .getByRole('region', { name: 'Dein Tagesoutfit' })
     .getByRole('button', { name: 'Hemd öffnen', exact: true })
     .click()
   await page
@@ -665,7 +665,7 @@ test('Wäsche-Status übersteht Neustart und Bearbeitung, filtert Vorschläge un
   await page.getByRole('button', { name: 'Schliessen', exact: true }).click()
   await expect(
     page
-      .getByRole('region', { name: 'Dein Tageslook' })
+      .getByRole('region', { name: 'Dein Tagesoutfit' })
       .getByRole('button', { name: 'Hemd öffnen', exact: true }),
   ).toHaveCount(0)
   await page.reload()
@@ -688,7 +688,7 @@ test('Wäsche-Status übersteht Neustart und Bearbeitung, filtert Vorschläge un
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click()
   await expect(
     page.getByRole('checkbox', {
-      name: 'In der Wäsche · aus neuen Vorschlägen ausblenden',
+      name: 'In der Wäsche, nicht vorschlagen',
       exact: true,
     }),
   ).toBeChecked()
@@ -708,7 +708,7 @@ test('Wäsche-Status übersteht Neustart und Bearbeitung, filtert Vorschläge un
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(
     page
-      .getByRole('region', { name: 'Dein Tageslook' })
+      .getByRole('region', { name: 'Dein Tagesoutfit' })
       .getByRole('button', { name: 'Hemd öffnen', exact: true }),
   ).toBeVisible()
 })
@@ -717,7 +717,7 @@ test('Tageskarte folgt dem Finger, federt bei kurzer Geste zurück und manuelle 
   page,
 }) => {
   await page.goto('/')
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   const today = await look.getAttribute('data-day')
   // Start on another day so „Zu heute“ is the manual choice below.
   await stepDay(page, 1)
@@ -790,7 +790,7 @@ test('Reduzierte Bewegung wechselt Tage ohne Verschieben der Karte', async ({
   await page.clock.install({ time: new Date(now) })
   await page.goto('/')
   await swipe(page.locator('.daily-look'), 120)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await expect(look).toHaveAttribute('data-day', '2026-10-14')
   expect(await look.evaluate((node) => getComputedStyle(node).transform)).toBe(
     'none',

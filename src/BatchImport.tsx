@@ -215,7 +215,6 @@ export function BatchImport({
   return (
     <Sheet
       title={entries.length === 1 ? '1 Foto' : `${entries.length} Fotos`}
-      eyebrow="Mehrere Stücke"
       className="has-sheet-footer"
       onClose={onClose}
       dirty={usable.length > 0}

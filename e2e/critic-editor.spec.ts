@@ -137,10 +137,7 @@ test('KI-Aktivierung im Entwurf startet nichts nachträglich; neue Fotos werden 
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: 'Profil', exact: true }).click()
   await expect(
-    page.getByRole('button', {
-      name: `${attributes.name} öffnen`,
-      exact: true,
-    }),
+    page.getByRole('button', { name: 'Mein Entwurf öffnen', exact: true }),
   ).toBeVisible()
 })
 

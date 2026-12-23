@@ -189,7 +189,6 @@ h4 {
 .journal-day-row .calendar-status,
 .calendar-note > .kicker,
 .figure-caption small,
-.look-number,
 .home-week-strip small,
 .calendar-weekdays span {
   font-family: var(--sys-font);
@@ -722,10 +721,8 @@ textarea:focus-visible,
   display: none;
 }
 .home-week-strip small {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
 }
 .day-number {
   font-family: var(--sys-font-rounded);
@@ -761,7 +758,7 @@ textarea:focus-visible,
   letter-spacing: -0.022em;
   line-height: 1.15;
 }
-.context-chip {
+.daily-context {
   font-size: 0.82rem;
   color: var(--sys-label-2);
 }
@@ -976,6 +973,7 @@ details.outfit-reasons li {
 .detail-count > span {
   font-family: var(--sys-font);
   font-size: 0.82rem;
+  letter-spacing: 0;
   color: var(--sys-label-2);
 }
 .detail-wear .muted {
@@ -1112,8 +1110,7 @@ details.outfit-reasons li {
   padding: 8px 8px 10px;
 }
 .calendar-weekdays span {
-  font-size: 0.68rem;
-  text-transform: uppercase;
+  font-size: 0.72rem;
   color: var(--sys-label-3);
 }
 .calendar-grid .day-number {
@@ -2033,6 +2030,8 @@ dialog .card {
 
 /* The ground colour sits on the page itself, so the layer below shows. */
 html {
+  /* Jumping to a section stops below the sticky header, not under it. */
+  scroll-padding-top: calc(64px + env(safe-area-inset-top));
   background: var(--sys-bg);
 }
 body {
@@ -2468,6 +2467,9 @@ body {
   height: 104px;
   object-fit: contain;
 }
+.look-row-slide .photo-placeholder {
+  width: 100%;
+}
 .manual-look .look-result-actions {
   margin-top: 16px;
 }
@@ -2635,9 +2637,13 @@ body {
   padding: 0;
   list-style: none;
 }
+.starter-grid > li {
+  display: grid;
+}
 .starter-piece {
   position: relative;
   display: grid;
+  align-content: start;
   width: 100%;
   gap: 6px;
   border: 0;

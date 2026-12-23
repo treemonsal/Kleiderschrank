@@ -1062,8 +1062,8 @@ fieldset {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 0.9rem;
+  line-height: 1.35;
   min-height: 44px;
 }
 .accessory-option input {
@@ -1204,8 +1204,8 @@ fieldset {
   min-height: 48px;
   text-align: left;
   padding: 12px;
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 1rem;
+  line-height: 1.35;
 }
 .location-results button + button {
   border-top: 1px solid var(--line);
@@ -1262,7 +1262,6 @@ fieldset {
   color: var(--accent);
 }
 .weather-report .accessory-option {
-  font-size: 12px;
   margin-top: 10px;
 }
 .weather-credit {
@@ -1582,10 +1581,6 @@ fieldset {
   align-items: center;
   gap: 4px;
   border: 1px solid var(--line);
-}
-.swap-intro {
-  font-size: 13px;
-  line-height: 1.7;
 }
 .swap-choices {
   display: grid;

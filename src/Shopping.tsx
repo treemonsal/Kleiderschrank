@@ -186,7 +186,7 @@ export function ShoppingCard({ hideLocked = false }: { hideLocked?: boolean }) {
           {evidence.ready
             ? 'Bereit: bis zu drei Kaufideen, die zu deinen Outfits passen.'
             : !evidence.profile
-              ? 'Zuerst deinen Stil kennenlernen, dann passende Kaufideen.'
+              ? 'Mach zuerst den Stilcheck.'
               : evidence.days < 7
                 ? `Noch ${7 - evidence.days} ${7 - evidence.days === 1 ? 'Tragetag' : 'Tragetage'} bestätigen, dann kann die Beratung starten.`
                 : evidence.span < 14
@@ -208,7 +208,7 @@ export function ShoppingCard({ hideLocked = false }: { hideLocked?: boolean }) {
               done: evidence.days >= 7 && evidence.span >= 14,
             },
             {
-              label: '3 Lookbewertungen, 2 positiv',
+              label: '3 Outfits bewertet, 2 davon gut',
               value: `${Math.min(3, evidence.ratings)} / 3`,
               done: evidence.ratings >= 3 && evidence.likes >= 2,
             },
@@ -256,7 +256,6 @@ export function ShoppingCard({ hideLocked = false }: { hideLocked?: boolean }) {
       {open && (
         <Sheet
           title="Kaufideen"
-          eyebrow="Shopping"
           closeDisabled={saving}
           onClose={() => {
             cancel()

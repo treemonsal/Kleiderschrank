@@ -396,7 +396,6 @@ export function StyleProfileCard({
       {history && (
         <Sheet
           title="Deine Bewertungen"
-          eyebrow="Profil"
           onClose={() => {
             if (!busy) {
               setHistory(false)

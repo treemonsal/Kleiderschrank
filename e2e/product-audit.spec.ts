@@ -44,7 +44,7 @@ async function importItems(page: Page, alternative = true) {
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(
     page
-      .getByRole('region', { name: 'Dein Tageslook' })
+      .getByRole('region', { name: 'Dein Tagesoutfit' })
       .locator('.outfit-piece')
       .first(),
   ).toBeVisible()
@@ -109,14 +109,14 @@ for (const width of [375, 390, 430])
     })
   })
 
-test('Gefällt mir auf dem Tageslook lässt sich zurücknehmen, ohne den Tag zu verändern', async ({
+test('Gefällt mir auf dem Tagesoutfit lässt sich zurücknehmen, ohne den Tag zu verändern', async ({
   page,
 }) => {
   await page.goto('/')
   await importItems(page)
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   const like = look.getByRole('button', {
-    name: 'Tageslook: Gefällt mir',
+    name: 'Tagesoutfit: Gefällt mir',
     exact: true,
   })
   await like.click()
