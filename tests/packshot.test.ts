@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cutPackshot } from '../src/packshot'
+import { cutPackshot, packshotPixels } from '../src/packshot'
 
 type Colour = [number, number, number]
 const SIZE = 200
@@ -131,5 +131,20 @@ describe('Produktfotos ohne KI freistellen', () => {
     )
     for (const photo of [room, night, wall, picture(() => WHITE)])
       expect(cutPackshot(photo)).toBeUndefined()
+  })
+
+  it('setzt das Stück mit etwas Luft in die Mitte eines Quadrats', () => {
+    // 80 x 120 in the picture: 120 * 1.12, rounded up, is the side.
+    const piece = packshotPixels(
+      picture((x, y) => (inside(x, y) ? [30, 40, 90] : WHITE)),
+    )!
+    expect([piece.width, piece.height]).toEqual([135, 135])
+    const opacity = (x: number, y: number) =>
+      piece.data[(y * piece.width + x) * 4 + 3]
+    expect([opacity(27, 67), opacity(28, 67)]).toEqual([0, 255])
+    expect([opacity(107, 67), opacity(108, 67)]).toEqual([255, 0])
+    expect([opacity(67, 7), opacity(67, 8)]).toEqual([0, 255])
+    expect([opacity(67, 127), opacity(67, 128)]).toEqual([255, 0])
+    expect(packshotPixels(picture(() => WHITE))).toBeUndefined()
   })
 })

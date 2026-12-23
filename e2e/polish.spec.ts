@@ -318,6 +318,30 @@ test('Produktfotos verlieren den weissen Hintergrund auch ohne KI', async ({
   expect(seen.light).toBe(0)
 })
 
+test('Ein Browser ohne Hintergrundprozesse stellt Produktfotos trotzdem frei', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'Worker')
+    ;(
+      window as unknown as { __MYSTYLE_SEARCH_URL__: string }
+    ).__MYSTYLE_SEARCH_URL__ = 'https://suche.test'
+  })
+  const shirt = await shopShirt(page)
+  await page.route('https://suche.test/image**', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'image/jpeg',
+      body: shirt,
+    }),
+  )
+  await page.goto('/')
+  expect(await page.evaluate(() => 'Worker' in window)).toBe(false)
+  await expect(
+    page.locator('.starter-piece .garment-picture.is-cutout img'),
+  ).toHaveCount(12)
+})
+
 test('Ohne KI stellt die Schere ein Produktfoto frei, bei anderen Fotos erklärt sie sich', async ({
   page,
 }) => {

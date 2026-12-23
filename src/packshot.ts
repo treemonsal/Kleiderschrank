@@ -5,6 +5,7 @@
  * on black. Any other photo returns nothing and keeps its way through the AI.
  */
 import type { PhotoPixels } from './photo-color'
+import { opaqueBox } from './tidy-cutout'
 
 /** Up to this distance a pixel is the plain background itself. */
 const FLAT = 3
@@ -15,6 +16,7 @@ const PALE = 60
 /** A shadow gets darker by no more than this from pixel to pixel. */
 const SOFT_STEP = 12
 type Colour = readonly [number, number, number]
+type Pixels = PhotoPixels & { data: Uint8ClampedArray<ArrayBuffer> }
 
 /** The one light, neutral colour around the picture, and how even it is. */
 function plainBackground({
@@ -165,9 +167,7 @@ function keepLargeParts(
   return kept > 0 && dropped < kept * 0.05
 }
 
-export function cutPackshot(
-  photo: PhotoPixels,
-): (PhotoPixels & { data: Uint8ClampedArray<ArrayBuffer> }) | undefined {
+export function cutPackshot(photo: PhotoPixels): Pixels | undefined {
   const { data, width, height } = photo
   const ground = plainBackground(photo)
   if (!ground) return undefined
@@ -334,35 +334,22 @@ function softRim(
   return out
 }
 
-/** The piece alone, trimmed and centred, or nothing for any other photo. */
-export async function packshotCutout(
-  photo: Blob,
-  max = 1024,
-): Promise<Blob | undefined> {
-  try {
-    const image = await createImageBitmap(photo)
-    const scale = Math.min(1, max / Math.max(image.width, image.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(image.width * scale))
-    canvas.height = Math.max(1, Math.round(image.height * scale))
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) return undefined
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    image.close()
-    const cut = cutPackshot(
-      context.getImageData(0, 0, canvas.width, canvas.height),
+/** The piece alone in the middle of a square, or nothing for another photo. */
+export function packshotPixels(photo: PhotoPixels): Pixels | undefined {
+  const cut = cutPackshot(photo)
+  const box = cut && opaqueBox(cut.data, cut.width, cut.height)
+  if (!box) return undefined
+  // As in tidyCutout: 6 % room, so every piece has the same size in the grid.
+  const size = Math.ceil(Math.max(box.w, box.h) * 1.12)
+  const left = Math.round((size - box.w) / 2)
+  const top = Math.round((size - box.h) / 2)
+  const data = new Uint8ClampedArray(size * size * 4)
+  for (let y = 0; y < box.h; y++) {
+    const from = ((box.y + y) * cut.width + box.x) * 4
+    data.set(
+      cut.data.subarray(from, from + box.w * 4),
+      ((top + y) * size + left) * 4,
     )
-    if (!cut) return undefined
-    context.putImageData(new ImageData(cut.data, cut.width, cut.height), 0, 0)
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/png'),
-    )
-    const { tidyCutout } = await import('./tidy-cutout')
-    return blob ? await tidyCutout(blob, { turn: false }) : undefined
-  } catch {
-    // An unreadable image simply keeps its photo.
-    return undefined
   }
+  return { data, width: size, height: size }
 }
