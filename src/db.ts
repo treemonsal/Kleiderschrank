@@ -128,10 +128,21 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
           ),
         })
       const preferences = await database.preferences.get('personal')
-      if (preferences?.dailySelection?.garmentIds.includes(id))
+      const swapped = preferences?.swaps?.some(
+        (note) => note.out === id || note.in === id,
+      )
+      const selected = preferences?.dailySelection?.garmentIds.includes(id)
+      if (preferences && (selected || swapped))
         await database.preferences.put({
           ...preferences,
-          dailySelection: undefined,
+          ...(selected ? { dailySelection: undefined } : {}),
+          ...(swapped
+            ? {
+                swaps: preferences.swaps!.filter(
+                  (note) => note.out !== id && note.in !== id,
+                ),
+              }
+            : {}),
           updatedAt: new Date(
             Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
           ).toISOString(),

@@ -3,6 +3,7 @@ import { topLayer } from './layers'
 import { accessoriesFit } from './accessories'
 import type { StyleInterview } from './style-interview'
 import type { ShoppingPreferences } from './shopping-model'
+import type { SwapNote } from './swap-history'
 
 export const OCCASIONS = ['Alltag', 'Büro', 'Abend', 'Freizeit'] as const
 export type Occasion = (typeof OCCASIONS)[number]
@@ -75,6 +76,8 @@ export interface Preferences {
   autoLaundry?: boolean
   /** Personal temperature feeling; shifts layering thresholds. */
   comfort?: Comfort
+  /** Pieces exchanged in daily outfits, a gentle hint for later ones. */
+  swaps?: SwapNote[]
   /** Name shown on the profile; without it the Google account or „Profil“. */
   displayName?: string
   /** Own profile picture, a small square JPEG as data URL (see avatar.ts). */
