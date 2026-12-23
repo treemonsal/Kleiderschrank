@@ -196,9 +196,12 @@ export function generateOutfits(
         : undefined,
     offset - (refinement?.intent === 'warmer' ? 8 : 0),
   )
-  const jacket = needs
-    ? jacketNeed(needs)
-    : { must: false, wanted: false, benefit: 0 }
+  // The date alone rules out sandals in winter, but does not ask for a jacket:
+  // with the weather switched off, that takes a chosen season.
+  const jacket =
+    needs && (weather || refinement || options.season !== 'Alle')
+      ? jacketNeed(needs)
+      : { must: false, wanted: false, benefit: 0 }
 
   const strict = options.occasion === 'Büro' || options.occasion === 'Abend'
   const isBase = (item: Garment) => topLayer(item) === 'base'

@@ -163,6 +163,21 @@ describe('Wettertauglich von Kopf bis Fuss', () => {
       false,
     )
   })
+  it('verlangt ohne Wetter und Saison keine Jacke, aber auch keine Sandalen', () => {
+    const { garmentIds } = generateOutfits(
+      wardrobe,
+      DEFAULT_OUTFIT_OPTIONS,
+      DEFAULT_PREFERENCES,
+      [],
+      0,
+      undefined,
+      new Map(),
+      { pieces: new Map(), combinations: new Map(), day: '2026-12-22' },
+    )[0]
+    expect(garmentIds.some((id) => /jacke/i.test(id))).toBe(false)
+    expect(garmentIds).not.toContain('Sandalen')
+    expect(garmentIds).not.toContain('Kurze Hose')
+  })
   it('nimmt die erfasste Wärme vor dem Namen', () => {
     const items = [
       ...wardrobe.filter((item) => item.category !== 'Jacken'),
