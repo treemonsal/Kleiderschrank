@@ -37,7 +37,7 @@ export function OutfitRating({
             ? `Für ${occasion} gemerkt. Dein allgemeiner Geschmack bleibt unverändert.`
             : reason === 'bold'
               ? 'Gemerkt: Ähnliche Outfits mit weniger Farbakzenten werden stärker gewichtet.'
-              : 'Bewertung gespeichert. Rückgängig geht unter Einstellungen → Dein Stilprofil.',
+              : 'Bewertung gespeichert. Zurücknehmen kannst du sie in den Einstellungen unter «Dein Stilprofil».',
         )
       } else {
         const active = await toggleOutfitLike(ids, db, occasion)

@@ -1,16 +1,10 @@
 import { db } from './db'
 import { topLayer } from './layers'
-import {
-  occasionItemScore,
-  outfitTone,
-  patternHarmony,
-  tooCasualFor,
-} from './styling-rules'
-import { dayNeeds, weatherScore } from './weather-fit'
+import { createLookScorer } from './look-score'
+import { tooCasualFor } from './styling-rules'
 import { recordSwap } from './swap-history'
-import { createCompatibilityScorer } from './outfit-compatibility'
-import { localDay } from './calendar'
-import { comfortOffset, eligibleGarments } from './generator'
+import { localDay, laterThan } from './calendar'
+import { eligibleGarments } from './eligible'
 import {
   DEFAULT_PREFERENCES,
   isCompleteOutfit,
@@ -19,16 +13,15 @@ import {
   type OutfitFeedback,
   type Preferences,
 } from './outfit-model'
-import { recentPiecePenalty, type RecentWear } from './wear-history'
+import type { RecentWear } from './wear-history'
 import type { Garment } from './model'
 import { weatherFresh, type WeatherDay } from './weather'
 import { UserFacingError } from './constraints'
 import { saveOutfit } from './db'
 import { saveCalendarEntry } from './calendar-db'
-import {
-  feedbackForOccasion,
-  createPersonalizationScorer,
-} from './personalization'
+import { feedbackForOccasion } from './personalization'
+
+/** Pieces that can take the place of one, the best for this look first. */
 export function replacementChoices(
   items: Garment[],
   ids: string[],
@@ -42,8 +35,6 @@ export function replacementChoices(
   const target = items.find((item) => item.id === targetId)
   if (!target) return []
   feedback = feedbackForOccasion(feedback, options.occasion)
-  const personal = createPersonalizationScorer(items, preferences, feedback)
-  const compatibility = createCompatibilityScorer(feedback)
   const remaining = items.filter(
     (item) => ids.includes(item.id) && item.id !== targetId,
   )
@@ -53,30 +44,16 @@ export function replacementChoices(
       // Ratings are stored per occasion; only the pieces matter here.
       .map((item) => outfitKey(item.garmentIds)),
   )
-  const needs = dayNeeds(
+  const all = eligibleGarments(items, options, weather, preferences.comfort)
+  const { rate } = createLookScorer({
+    items,
+    eligible: all,
+    options,
+    preferences,
+    feedback,
     weather,
-    options.season === 'Alle' ? undefined : options.season,
-    comfortOffset(preferences.comfort),
-  )
-  const score = (item: Garment) => {
-    const look = [...remaining, item]
-    return (
-      compatibility(look).score +
-      personal.itemScore(item) +
-      personal.lookScore(look) +
-      weatherScore(item, needs) +
-      occasionItemScore(item, options.occasion) +
-      outfitTone(look, options.occasion).score +
-      patternHarmony(look).score +
-      (item.favorite ? 2 : 0) +
-      (preferences.colors.includes(item.color) ? 2 : 0) +
-      (options.style !== 'Alle' && item.styles.includes(options.style)
-        ? 2
-        : 0) -
-      recentPiecePenalty(item.id, history)
-    )
-  }
-  const all = eligibleGarments(items, options, weather)
+    history,
+  })
   // Office and evening: no football jersey while something smarter exists.
   const dressed = all.filter(
     (item) =>
@@ -104,7 +81,7 @@ export function replacementChoices(
           outfitKey(ids.map((id) => (id === targetId ? item.id : id))),
         ),
     )
-    .map((item) => ({ item, score: score(item) }))
+    .map((item) => ({ item, score: rate([...remaining, item]) }))
     .sort(
       (a, b) =>
         b.score - a.score ||
@@ -209,9 +186,7 @@ export async function swapDailyPiece(
         throw new UserFacingError(
           'Ein Stück fehlt oder die Kategorien haben sich geändert.',
         )
-      const updatedAt = new Date(
-        Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-      ).toISOString()
+      const updatedAt = laterThan(preferences.updatedAt)
       // The next suggestions learn from what was exchanged.
       const swaps = recordSwap(preferences.swaps, {
         day: input.day,

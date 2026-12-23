@@ -1,4 +1,5 @@
-import type { Category, Garment } from './model'
+import type { PhotoAttributes } from './cloud-ai'
+import type { Category, Garment, GarmentDraft } from './model'
 
 /** Recognition fills in details, the cut-out removes the background. */
 export type PhotoStep = 'attributes' | 'cutout'
@@ -19,6 +20,37 @@ export const AUTO_FIELDS = [
 export type AutoField = (typeof AUTO_FIELDS)[number]
 export const isAutoField = (key: string): key is AutoField =>
   (AUTO_FIELDS as readonly string[]).includes(key)
+
+/** A new piece before anybody, person or AI, has said anything about it. */
+export const BLANK_DRAFT: GarmentDraft = {
+  name: '',
+  category: 'Oberteile',
+  color: '',
+  brand: '',
+  seasons: [],
+  styles: [],
+  notes: '',
+  favorite: false,
+}
+/**
+ * Details nobody has entered yet. A piece always needs a name, so a name that
+ * was typed and removed again counts as open, too.
+ */
+export const openFields = (
+  draft: Pick<GarmentDraft, 'name'>,
+  touched: ReadonlySet<AutoField>,
+): AutoField[] =>
+  AUTO_FIELDS.filter(
+    (key) => !touched.has(key) || (key === 'name' && !draft.name.trim()),
+  )
+/** What recognition found for the details that are still open. */
+export const foundFor = (
+  found: PhotoAttributes,
+  open: readonly AutoField[],
+): Partial<PhotoAttributes> =>
+  Object.fromEntries(
+    open.flatMap((key) => (key in found ? [[key, found[key]]] : [])),
+  )
 
 /** What the free AI may still add to a piece that is already saved. */
 export interface PhotoPlan {

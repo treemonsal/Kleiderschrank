@@ -2,7 +2,7 @@ import type { Garment, Style } from './model'
 
 // Classic styling rules for the recorded color names. They are transparent
 // heuristics for named colors only; real shades, patterns and fabrics are unknown.
-const NEUTRALS = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
+export const NEUTRALS = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
 
 const pair = (a: string, b: string) => [a, b].sort().join('+')
 const ACCENT_PAIRS: Record<string, [number, string]> = {
@@ -69,7 +69,9 @@ export function effectiveColor(item: Pick<Garment, 'category' | 'color'>) {
     ? 'Denim'
     : item.color
 }
-const isNeutral = (color: string) => NEUTRALS.has(color) || color === 'Denim'
+/** For colours out of effectiveColor. */
+export const isNeutral = (color: string) =>
+  NEUTRALS.has(color) || color === 'Denim'
 
 export interface Harmony {
   score: number

@@ -66,11 +66,33 @@ export function restorePageScroll(top: number) {
   return stop
 }
 
+/** Where an element sits in the page once every animation has ended. */
+function layoutTop(element: HTMLElement) {
+  let top = 0
+  for (
+    let node: HTMLElement | null = element;
+    node;
+    node = node.offsetParent as HTMLElement | null
+  )
+    top += node.offsetTop
+  return top
+}
+
 /** Keep a section at the top while content above it is still loading. */
 export function scrollSectionIntoView(id: string) {
   const reveal = () => {
     const section = document.getElementById(id)
-    section?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    if (section) {
+      // scrollIntoView would measure the section in the middle of its
+      // entrance and stop a few pixels off, under the header.
+      const header = parseFloat(
+        getComputedStyle(document.documentElement).scrollPaddingTop,
+      )
+      window.scrollTo({
+        top: layoutTop(section) - (header || 0),
+        behavior: 'instant',
+      })
+    }
     return section
   }
   reveal()?.focus({ preventScroll: true })

@@ -11,56 +11,34 @@ import { flushSync } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import {
-  Archive,
-  ArchiveRestore,
   ArrowRight,
-  CircleAlert,
+  ChartPie,
   Check,
-  Heart,
+  ChevronLeft,
+  CircleAlert,
   ImagePlus,
   LoaderCircle,
+  Menu,
   MessageCircle,
-  Pencil,
-  Scissors,
-  Plus,
-  Trash2,
   WifiOff,
   X,
-  ChartPie,
-  ChevronLeft,
-  Menu,
-  Shuffle,
 } from 'lucide-react'
-import { analyzePhoto, readAIConnection } from './cloud-ai'
 import { haptic } from './haptics'
-import {
-  attachCutout,
-  db,
-  deleteGarment,
-  setArchived,
-  storageError,
-  toggleFavorite,
-  setLaundry,
-} from './db'
-import { CATEGORIES, filterGarments, type Garment } from './model'
+import { db, toggleFavorite } from './db'
+import type { Garment } from './model'
 import { keepPhotoIdentity } from './photo-identity'
-import { PairingSuggestions } from './PairingSuggestions'
-import { Knopf } from './Knopf'
-import { DailyOutfit } from './DailyOutfit'
-import { LaundryIcon, useTapMotion } from './motion'
-import { localDay, shiftDay } from './calendar'
-import { lastWorn, wearStats, type WearStats } from './wear-stats'
-import { useClock, useSavedWeatherRefresh } from './useWeather'
-import { useDaySwipe } from './useDaySwipe'
-import { ErrorMessage, GarmentCard, GarmentPicture, Sheet } from './ui'
+import { GarmentDetail } from './GarmentDetail'
+import { Home } from './Home'
+import { Profile } from './Profile'
+import { useTapMotion } from './motion'
+import { wearStats, type WearStats } from './wear-stats'
+import { useSavedWeatherRefresh } from './useWeather'
+import { useBackSwipe } from './useBackSwipe'
+import { useImageDrop } from './useImageDrop'
+import { ErrorMessage, Sheet } from './ui'
 import { useStylistInbox } from './stylist-inbox'
-import { carriesImage, imagesFromDrop, imagesFromPaste } from './image-drop'
 import { useDriveSync, useGoogleSession } from './DriveSync'
-import type { PhotoState } from './photo-plan'
-import { stopPhotoJob } from './photo-queue'
 import { usePhotoJobs } from './usePhotoJobs'
-import { WARMTH_LABELS } from './warmth'
-import { TOP_LAYER_LABELS, topLayer } from './layers'
 import { searchEndpoint } from './product-search'
 import { AddSheet } from './AddSheet'
 import { NameSheet } from './NameSheet'
@@ -69,7 +47,6 @@ import {
   restorePageScroll,
   scrollSectionIntoView,
   usePresetView,
-  useViewState,
 } from './view-memory'
 
 /** Home, the profile (wardrobe), and the journal and settings it opens. */
@@ -104,675 +81,6 @@ function Loading() {
     <div className="loading-state" role="status">
       <LoaderCircle className="spin" />
       <p>Wird geöffnet …</p>
-    </div>
-  )
-}
-
-function Home({
-  items,
-  onAdd,
-  onOpen,
-  onOutfits,
-  notify,
-}: {
-  items: Garment[]
-  onAdd: () => void
-  onOpen: (id: string) => void
-  /** Opens the sheet with other outfits (suggest or build one). */
-  onOutfits: () => void
-  notify: (message: string) => void
-}) {
-  const today = localDay(new Date(useClock()))
-  const [chosenDay, setChosenDay] = useViewState<string | null>(
-    'home.day',
-    null,
-  )
-  const day = chosenDay ?? today
-  const selectDay = (next: string) => setChosenDay(next === today ? null : next)
-  const swipe = useDaySwipe((offset) => {
-    const next = shiftDay(day, offset)
-    if (next) selectDay(next)
-  }, day)
-  return (
-    <div className="view home-view">
-      <div className="home-day-browser" {...swipe}>
-        <DailyOutfit
-          day={day}
-          onSelectDay={selectDay}
-          items={items}
-          onOpen={onOpen}
-          onOutfits={onOutfits}
-          onAdd={onAdd}
-          notify={notify}
-        />
-      </div>
-      {/* Home shows today's outfit only; everything else waits in a sheet. */}
-      {items.length > 0 && (
-        <button
-          className="button secondary full other-outfit"
-          onClick={onOutfits}
-        >
-          <Shuffle size={17} />
-          Anderes Outfit
-        </button>
-      )}
-    </div>
-  )
-}
-
-function Wardrobe({
-  items,
-  photos,
-  wear,
-  onAdd,
-  onOpen,
-}: {
-  items: Garment[]
-  photos: Map<string, PhotoState>
-  wear: Map<string, WearStats>
-  onAdd: () => void
-  onOpen: (id: string) => void
-}) {
-  const [category, setCategory] = useViewState('wardrobe.category', 'Alle')
-  const [favorites, setFavorites] = useViewState('wardrobe.favorites', false)
-  const [laundryOnly, setLaundryOnly] = useViewState('wardrobe.laundry', false)
-  const [archiveOnly, setArchiveOnly] = useViewState('wardrobe.archive', false)
-  const [menu, setMenu] = useState<Garment | null>(null)
-  const [menuError, setMenuError] = useState('')
-  // Sorted-out pieces have their own list; everything else shows the rest.
-  const active = items.filter((item) => !item.archivedAt)
-  const archived = items.filter((item) => item.archivedAt)
-  const showArchive = archiveOnly && archived.length > 0
-  const base = showArchive ? archived : active
-  const filtered = filterGarments(base, '', category, favorites)
-    .filter((item) => !laundryOnly || item.inLaundry)
-    .sort((a, b) =>
-      showArchive
-        ? (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
-        : b.createdAt.localeCompare(a.createdAt),
-    )
-  const hasFilters =
-    category !== 'Alle' || favorites || laundryOnly || showArchive
-  return (
-    <div className="wardrobe-view">
-      {/* Filters only once there is something to filter. */}
-      {items.length > 0 && (
-        <div className="wardrobe-filter-bar">
-          <div
-            className="category-tabs text-tabs"
-            role="group"
-            aria-label="Kategorie filtern"
-          >
-            {['Alle', ...CATEGORIES]
-              .filter(
-                (c) =>
-                  c === 'Alle' ||
-                  c === category ||
-                  base.some((item) => item.category === c),
-              )
-              .map((c) => (
-                <button
-                  key={c}
-                  className={category === c ? 'active' : ''}
-                  aria-label={c}
-                  aria-pressed={category === c}
-                  onClick={() => setCategory(c)}
-                >
-                  {c}{' '}
-                  <small>
-                    {c === 'Alle'
-                      ? base.length
-                      : base.filter((item) => item.category === c).length}
-                  </small>
-                </button>
-              ))}
-          </div>
-          <div className="filter-chips" role="group" aria-label="Filter">
-            <button
-              className={`chip ${favorites ? 'active' : ''}`}
-              data-motion="heart"
-              aria-label="Nur Favoriten"
-              aria-pressed={favorites}
-              onClick={() => setFavorites(!favorites)}
-            >
-              <Heart
-                size={17}
-                strokeWidth={1.7}
-                fill={favorites ? 'currentColor' : 'none'}
-              />
-            </button>
-            <button
-              className={`chip ${laundryOnly ? 'active' : ''}`}
-              data-motion="laundry"
-              aria-label="Nur Wäsche"
-              aria-pressed={laundryOnly}
-              onClick={() => setLaundryOnly(!laundryOnly)}
-            >
-              <LaundryIcon size={18} />
-            </button>
-            {archived.length > 0 && (
-              <button
-                className={`chip ${showArchive ? 'active' : ''}`}
-                aria-label="Nur aussortierte Stücke"
-                aria-pressed={showArchive}
-                onClick={() => setArchiveOnly(!showArchive)}
-              >
-                <Archive size={17} strokeWidth={1.7} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {filtered.length ? (
-        <div className="garment-grid">
-          {filtered.map((item) => (
-            <GarmentCard
-              key={item.id}
-              item={item}
-              photo={photos.get(item.id)}
-              worn={wear.get(item.id)?.count ?? 0}
-              onOpen={() => onOpen(item.id)}
-              onMenu={() => {
-                haptic()
-                setMenuError('')
-                setMenu(item)
-              }}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="closet-empty">
-          <Knopf mood={hasFilters ? 'calm' : 'happy'} size={112} />
-          <h2>{hasFilters ? 'Hier liegt gerade nichts.' : 'Noch leer'}</h2>
-          {!hasFilters && (
-            <button className="button primary" onClick={onAdd}>
-              <Plus size={18} /> Stück hinzufügen
-            </button>
-          )}
-        </div>
-      )}
-      {menu && (
-        <Sheet
-          title={menu.name}
-          className="piece-menu"
-          onClose={() => setMenu(null)}
-        >
-          <div className="add-options">
-            {(
-              [
-                [
-                  menu.favorite ? 'Favorit entfernen' : 'Als Favorit markieren',
-                  <Heart
-                    key="h"
-                    size={22}
-                    strokeWidth={1.6}
-                    fill={menu.favorite ? 'currentColor' : 'none'}
-                  />,
-                  () => toggleFavorite(menu),
-                ],
-                ...(menu.archivedAt
-                  ? []
-                  : [
-                      [
-                        menu.inLaundry
-                          ? 'Aus der Wäsche nehmen'
-                          : 'In die Wäsche legen',
-                        <LaundryIcon key="l" size={22} />,
-                        () => setLaundry(menu.id, !menu.inLaundry),
-                      ] as const,
-                    ]),
-              ] as const
-            ).map(([label, icon, run]) => (
-              <button
-                key={label}
-                className="add-option"
-                onClick={async () => {
-                  haptic()
-                  try {
-                    await run()
-                    setMenu(null)
-                  } catch (caught) {
-                    setMenuError(storageError(caught))
-                  }
-                }}
-              >
-                {icon}
-                <span>{label}</span>
-              </button>
-            ))}
-            <button
-              className="add-option"
-              onClick={() => {
-                const id = menu.id
-                setMenu(null)
-                onOpen(id)
-              }}
-            >
-              <ArrowRight size={22} strokeWidth={1.6} />
-              <span>Öffnen</span>
-            </button>
-          </div>
-          {menuError && <ErrorMessage>{menuError}</ErrorMessage>}
-        </Sheet>
-      )}
-    </div>
-  )
-}
-
-function Detail({
-  item,
-  items,
-  preparing,
-  wear,
-  onOpen,
-  onClose,
-  onEdit,
-  onFavorite,
-  onDeleted,
-  onArchived,
-}: {
-  item: Garment
-  items: Garment[]
-  /** The background already works on this photo. */
-  preparing: boolean
-  wear?: WearStats
-  onOpen: (id: string) => void
-  onClose: () => void
-  onEdit: () => void
-  onFavorite: () => Promise<void>
-  onDeleted: () => void
-  onArchived: (archived: boolean) => void
-}) {
-  const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [recutting, setCutting] = useState(false)
-  const cutting = recutting || preparing
-  const cutWork = useRef<AbortController | null>(null)
-  // Closing the piece stops a running cut-out.
-  useEffect(() => () => cutWork.current?.abort(), [])
-  /** A new try when the first cut-out failed or looks wrong. */
-  async function recut() {
-    const connection = readAIConnection()
-    if (!item.photo) return
-    if (!connection?.enabled) {
-      setError(
-        'Freistellen braucht die kostenlose KI. Du schaltest sie in den Einstellungen ein.',
-      )
-      return
-    }
-    const controller = new AbortController()
-    cutWork.current = controller
-    setCutting(true)
-    setError('')
-    try {
-      const { cutout } = await analyzePhoto(
-        item.photo,
-        connection,
-        controller.signal,
-        'cutout',
-      )
-      if (!cutout)
-        throw new Error(
-          'Das Freistellen hat kein Bild geliefert. Versuche es nochmals.',
-        )
-      const saved = await attachCutout(item.id, item.updatedAt, cutout, db, {
-        replace: true,
-      })
-      if (!saved)
-        setError('Das Stück wurde inzwischen geändert. Versuche es nochmals.')
-    } catch (caught) {
-      if (controller.signal.aborted) return
-      setError(caught instanceof Error ? caught.message : storageError(caught))
-    } finally {
-      if (!controller.signal.aborted) setCutting(false)
-    }
-  }
-  async function archive(archived: boolean) {
-    setBusy(true)
-    setError('')
-    try {
-      await setArchived(item.id, archived)
-      onArchived(archived)
-    } catch (err) {
-      setError(storageError(err))
-      setBusy(false)
-    }
-  }
-  return (
-    <Sheet
-      title={item.name}
-      eyebrow={item.category}
-      onClose={() => {
-        if (!busy) onClose()
-      }}
-    >
-      <div className="detail-body">
-        <div className="detail-top">
-          <div className="detail-photo">
-            <GarmentPicture item={item} large />
-            {item.inLaundry && (
-              <span className="laundry-badge">In der Wäsche</span>
-            )}
-          </div>
-          <div className="detail-wear">
-            <p className="detail-count">
-              {wear?.count ?? 0}
-              <span>× getragen</span>
-            </p>
-            <p className="muted">
-              {wear?.lastWorn
-                ? `zuletzt ${lastWorn(wear.lastWorn)}`
-                : 'noch nie getragen'}
-            </p>
-            {item.archivedAt && (
-              <p className="detail-archived">
-                Aussortiert am{' '}
-                {new Date(item.archivedAt).toLocaleDateString('de-CH', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </p>
-            )}
-          </div>
-        </div>
-        <dl className="detail-facts">
-          {(
-            [
-              [
-                'Farbe',
-                item.secondaryColors?.length
-                  ? `${item.color}, dazu ${item.secondaryColors.join(', ')}`
-                  : item.color,
-              ],
-              [
-                'Art',
-                item.category === 'Oberteile'
-                  ? TOP_LAYER_LABELS[topLayer(item) ?? 'base']
-                  : '',
-              ],
-              ['Marke', item.brand],
-              ['Saison', item.seasons.join(', ')],
-              ['Wärme', item.warmth ? WARMTH_LABELS[item.warmth] : ''],
-              ['Stil', item.styles.join(', ')],
-              ['Notiz', item.notes],
-            ] as const
-          )
-            .filter(([, value]) => value)
-            .map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-        </dl>
-        {!item.archivedAt && (
-          <PairingSuggestions item={item} items={items} onOpen={onOpen} />
-        )}
-        {!item.archivedAt && (
-          <div className="detail-toggles">
-            <button
-              className="button secondary laundry-toggle"
-              data-motion="laundry"
-              disabled={busy}
-              aria-pressed={!!item.inLaundry}
-              onClick={async () => {
-                haptic()
-                setBusy(true)
-                setError('')
-                try {
-                  await setLaundry(item.id, !item.inLaundry)
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              <LaundryIcon size={16} />
-              {item.inLaundry ? 'Aus der Wäsche nehmen' : 'In die Wäsche legen'}
-            </button>
-            {item.photo && (
-              <button
-                className="icon-button detail-recut"
-                aria-label={cutting ? 'Wird freigestellt' : 'Neu freistellen'}
-                disabled={busy || cutting}
-                onClick={() => void recut()}
-              >
-                {cutting ? (
-                  <LoaderCircle className="spin" size={18} />
-                ) : (
-                  <Scissors size={18} strokeWidth={1.6} />
-                )}
-              </button>
-            )}
-            <button
-              data-motion="heart"
-              className={`icon-button detail-heart ${item.favorite ? 'is-favorite' : ''}`}
-              aria-label={
-                item.favorite ? 'Favorit entfernen' : 'Als Favorit markieren'
-              }
-              aria-pressed={item.favorite}
-              disabled={busy}
-              onClick={async () => {
-                haptic()
-                setBusy(true)
-                setError('')
-                try {
-                  await onFavorite()
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              <Heart
-                size={18}
-                strokeWidth={1.5}
-                fill={item.favorite ? 'currentColor' : 'none'}
-              />
-            </button>
-          </div>
-        )}
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-        {confirm ? (
-          <div className="delete-confirm" role="alert">
-            <h4>Dieses Stück endgültig löschen?</h4>
-            <p>
-              Outfits, Kalendereinträge und Bewertungen mit diesem Stück werden
-              ebenfalls gelöscht. Aussortiert bleibt dein Journal vollständig.
-            </p>
-            <div className="photo-actions">
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={() => setConfirm(false)}
-              >
-                Behalten
-              </button>
-              <button
-                className="button danger"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  try {
-                    await deleteGarment(item.id)
-                    stopPhotoJob(item.id)
-                    onDeleted()
-                  } catch (err) {
-                    setError(storageError(err))
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                {busy ? 'Wird gelöscht …' : 'Endgültig löschen'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="detail-actions">
-            {item.archivedAt ? (
-              <>
-                <button
-                  className="button primary"
-                  disabled={busy}
-                  onClick={() => void archive(false)}
-                >
-                  <ArchiveRestore size={17} />
-                  Zurückholen
-                </button>
-                <button
-                  className="icon-button delete-button"
-                  aria-label="Stück löschen"
-                  disabled={busy}
-                  onClick={() => setConfirm(true)}
-                >
-                  <Trash2 size={19} />
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="button primary" onClick={onEdit}>
-                  <Pencil size={17} />
-                  Bearbeiten
-                </button>
-                <button
-                  className="icon-button archive-button"
-                  aria-label="Aussortieren"
-                  disabled={busy}
-                  onClick={() => void archive(true)}
-                >
-                  <Archive size={19} />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </Sheet>
-  )
-}
-
-/** The profile: who, how much, and every piece; like Fits, our own data. */
-function Profile({
-  items,
-  photos,
-  wear,
-  name,
-  picture,
-  looks,
-  wornDays,
-  onOpen,
-  onAdd,
-  onEditName,
-  onStyle,
-  saved,
-}: {
-  items: Garment[]
-  photos: Map<string, PhotoState>
-  wear: Map<string, WearStats>
-  name: string
-  /** Own picture or the Google one; initials without. */
-  picture?: string
-  looks: number
-  wornDays: number
-  onOpen: (id: string) => void
-  onAdd: () => void
-  onEditName: () => void
-  onStyle: () => void
-  saved: React.ReactNode
-}) {
-  const [tab, setTab] = useViewState<'clothes' | 'looks'>(
-    'profile.tab',
-    'clothes',
-  )
-  const pieces = items.filter((item) => !item.archivedAt).length
-  const [brokenPicture, setBrokenPicture] = useState(false)
-  useEffect(() => setBrokenPicture(false), [picture])
-  const initials =
-    name
-      .split(/\s+|\./)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || 'M'
-  return (
-    <div className="view profile-view">
-      <section className="profile-head" aria-label="Profil">
-        <span className="profile-avatar" aria-hidden="true">
-          {picture && !brokenPicture ? (
-            <img
-              src={picture}
-              alt=""
-              referrerPolicy="no-referrer"
-              onError={() => setBrokenPicture(true)}
-            />
-          ) : (
-            initials
-          )}
-        </span>
-        {/* Numbers only once they say something: no row of zeros. */}
-        {pieces + looks + wornDays > 0 && (
-          <dl className="profile-stats">
-            {(
-              [
-                ['Stücke', pieces],
-                ['Outfits', looks],
-                ['Getragen', wornDays],
-              ] as const
-            )
-              .filter(([, value]) => value > 0)
-              .map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-          </dl>
-        )}
-      </section>
-      <div className="profile-actions">
-        <button className="button secondary" onClick={onEditName}>
-          Profil bearbeiten
-        </button>
-        <button className="button secondary" onClick={onStyle}>
-          Stilprofil
-        </button>
-      </div>
-      <div
-        className="profile-tabs outfit-tabs"
-        role="group"
-        aria-label="Profilbereich"
-      >
-        <button
-          className={tab === 'clothes' ? 'active' : ''}
-          aria-pressed={tab === 'clothes'}
-          onClick={() => setTab('clothes')}
-        >
-          Kleidung
-        </button>
-        <button
-          className={tab === 'looks' ? 'active' : ''}
-          aria-pressed={tab === 'looks'}
-          onClick={() => setTab('looks')}
-        >
-          Outfits
-        </button>
-      </div>
-      {tab === 'clothes' ? (
-        <Wardrobe
-          items={items}
-          photos={photos}
-          wear={wear}
-          onAdd={onAdd}
-          onOpen={onOpen}
-        />
-      ) : (
-        saved
-      )}
     </div>
   )
 }
@@ -838,7 +146,6 @@ export default function App() {
   const profilePicture = profile?.avatar ?? google?.picture
   // Images dragged in from another window or pasted; key restarts handling.
   const [incoming, setIncoming] = useState<{ files: File[]; key: number }>()
-  const [dragging, setDragging] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [toast, setToast] = useState<{
     message: string
@@ -847,7 +154,9 @@ export default function App() {
   const [offline, setOffline] = useState(!navigator.onLine)
   const photoJobs = usePhotoJobs(!offline)
   // Without a category yet (recognition is still busy) a piece stays out of
-  // outfits: a shoe must never stand in for a top.
+  // outfits: a shoe must never stand in for a top. If all are like that, they
+  // stay in: every one still counts as a top, so no outfit can come of it, but
+  // Home must not claim that the wardrobe is empty.
   const ready = useMemo(() => {
     const sorted = items?.filter((item) => !photoJobs.unsorted.has(item.id))
     return sorted?.length ? sorted : (items ?? [])
@@ -873,69 +182,32 @@ export default function App() {
       [],
     ),
   )
-  const receiving = useRef({ editor, batch })
-  receiving.current = { editor, batch }
-  useEffect(() => {
-    const fail = (error: unknown) =>
+  const receiveFiles = useCallback((files: File[]) => {
+    if (files.length > 1) return setBatch(files)
+    setIncoming({ files, key: Date.now() })
+    setEditor((open) => open ?? 'new')
+  }, [])
+  const dragging = useImageDrop(
+    (files) => {
+      const open = document.querySelector('dialog[open]')
+      if (batch || (open && !editor))
+        return setToast({
+          message: 'Schliesse zuerst das offene Fenster.',
+          error: true,
+        })
+      // An open editor decides itself what several photos mean for it.
+      if (editor) setIncoming({ files, key: Date.now() })
+      else receiveFiles(files)
+    },
+    (error) =>
       setToast({
         message:
           error instanceof Error
             ? error.message
             : 'Das Bild konnte nicht übernommen werden.',
         error: true,
-      })
-    function receive(files: File[]) {
-      if (!files.length) return
-      const { editor, batch } = receiving.current
-      const open = document.querySelector('dialog[open]')
-      if (batch || (open && !editor)) {
-        fail(new Error('Schliesse zuerst das offene Fenster.'))
-        return
-      }
-      if (!editor && files.length > 1) {
-        setBatch(files)
-        return
-      }
-      setIncoming({ files, key: Date.now() })
-      if (!editor) setEditor('new')
-    }
-    const over = (event: DragEvent) => {
-      if (!carriesImage(event.dataTransfer)) return
-      // Never let the browser leave the app to show a dropped image.
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
-      setDragging(true)
-    }
-    const leave = (event: DragEvent) => {
-      if (!event.relatedTarget) setDragging(false)
-    }
-    const drop = (event: DragEvent) => {
-      setDragging(false)
-      if (!event.dataTransfer || !carriesImage(event.dataTransfer)) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, [contenteditable]')) return
-      event.preventDefault()
-      imagesFromDrop(event.dataTransfer).then(receive, fail)
-    }
-    const paste = (event: ClipboardEvent) => {
-      const files = imagesFromPaste(event.clipboardData)
-      if (!files.length) return
-      event.preventDefault()
-      receive(files)
-    }
-    window.addEventListener('dragenter', over)
-    window.addEventListener('dragover', over)
-    window.addEventListener('dragleave', leave)
-    window.addEventListener('drop', drop)
-    window.addEventListener('paste', paste)
-    return () => {
-      window.removeEventListener('dragenter', over)
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('dragleave', leave)
-      window.removeEventListener('drop', drop)
-      window.removeEventListener('paste', paste)
-    }
-  }, [])
+      }),
+  )
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(null), 4500)
@@ -952,12 +224,15 @@ export default function App() {
     }
   }, [])
   function navigate(next: View, after?: () => void) {
+    const pushed = (v: View) => v === 'journal' || v === 'settings'
     // Commit before scroll/focus actions so they target the selected page.
     const go = () => {
       cancelScroll.current?.()
       scrollPositions.current[view] = window.scrollY
+      // Tabs return to where they were; a page pushed from the profile opens
+      // at its top.
       const top =
-        next === view || after ? 0 : (scrollPositions.current[next] ?? 0)
+        next === view || pushed(next) ? 0 : (scrollPositions.current[next] ?? 0)
       flushSync(() => setView(next))
       if (next !== view)
         document.getElementById('main-content')?.focus({ preventScroll: true })
@@ -966,7 +241,6 @@ export default function App() {
     }
     // Journal and settings slide in from the right and back out, like an
     // iOS navigation stack; the tabs themselves switch at once, as on iOS.
-    const pushed = (v: View) => v === 'journal' || v === 'settings'
     const slides =
       (view === 'wardrobe' && pushed(next)) ||
       (pushed(view) && next === 'wardrobe')
@@ -992,34 +266,9 @@ export default function App() {
     )
     transition.call(document, go)
   }
-  // Swipe from the left edge goes back from journal and settings.
-  useEffect(() => {
-    if (view !== 'journal' && view !== 'settings') return
-    let start: { x: number; y: number } | null = null
-    const down = (event: TouchEvent) => {
-      const touch = event.touches[0]
-      start =
-        event.touches.length === 1 && touch.clientX < 28
-          ? { x: touch.clientX, y: touch.clientY }
-          : null
-    }
-    const up = (event: TouchEvent) => {
-      const touch = event.changedTouches[0]
-      if (!start || !touch) return
-      const dx = touch.clientX - start.x
-      const dy = Math.abs(touch.clientY - start.y)
-      start = null
-      if (dx > 70 && dy < dx / 2 && !document.querySelector('dialog[open]')) {
-        haptic()
-        navigate('wardrobe')
-      }
-    }
-    window.addEventListener('touchstart', down, { passive: true })
-    window.addEventListener('touchend', up)
-    return () => {
-      window.removeEventListener('touchstart', down)
-      window.removeEventListener('touchend', up)
-    }
+  useBackSwipe(view === 'journal' || view === 'settings', () => {
+    haptic()
+    navigate('wardrobe')
   })
   const selected = items?.find((i) => i.id === selectedId)
   useEffect(() => {
@@ -1283,11 +532,7 @@ export default function App() {
           onClose={() => setAdding(false)}
           onFiles={(files) => {
             setAdding(false)
-            if (files.length > 1) setBatch(files)
-            else {
-              setIncoming({ files, key: Date.now() })
-              setEditor('new')
-            }
+            receiveFiles(files)
           }}
           onSearch={
             searchEndpoint()
@@ -1314,7 +559,7 @@ export default function App() {
         />
       )}
       {selected && !editor && (
-        <Detail
+        <GarmentDetail
           key={selected.id}
           item={selected}
           items={ready}
@@ -1335,7 +580,7 @@ export default function App() {
             setSelectedId(null)
             notify(
               archived
-                ? 'Aussortiert. Tragetage und Outfits bleiben im Journal; unter Profil → Aussortiert holst du es zurück.'
+                ? 'Aussortiert. Du findest es im Profil hinter dem Kistensymbol.'
                 : 'Zurück im Kleiderschrank.',
             )
           }}
@@ -1353,8 +598,7 @@ export default function App() {
             }}
             onUnclear={(file) => {
               setSearching(false)
-              setIncoming({ files: [file], key: Date.now() })
-              setEditor('new')
+              receiveFiles([file])
             }}
           />
         </Suspense>

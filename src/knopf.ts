@@ -1,11 +1,8 @@
-import type { WeatherDay } from './weather'
+import { isSnow, type WeatherDay } from './weather'
 
 /** What Knopf puts on. Everything here is also advice for the person. */
 export type Gear =
   'Sonnenbrille' | 'Sonnenhut' | 'Schirm' | 'Schal' | 'Mütze' | 'Handschuhe'
-
-export const isSnow = (code: number) =>
-  (code >= 71 && code <= 77) || code === 85 || code === 86
 
 /**
  * Follows the same line as the outfit suggestions: wet from 50 % on. The scarf

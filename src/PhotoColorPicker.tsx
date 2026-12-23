@@ -216,7 +216,7 @@ function PhotoSampler({
       )}
       <p className="photo-color-note">
         Licht, Schatten und Hintergrund verändern die Farbe. Prüfe den Vorschlag
-        selbst; bei Mustern kannst du „Bunt“ wählen. Dein Foto bleibt
+        selbst; bei Mustern kannst du «Bunt» wählen. Dein Foto bleibt
         unverändert. Alles wird auf deinem Gerät verarbeitet.
       </p>
     </>

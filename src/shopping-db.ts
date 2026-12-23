@@ -1,3 +1,4 @@
+import { laterThan } from './calendar'
 import { db, sortedGarments, updatePreferences } from './db'
 import { DEFAULT_PREFERENCES } from './outfit-model'
 import {
@@ -37,9 +38,7 @@ export async function saveShoppingPreferences(
     const shopping = parseShoppingPreferences({
       ...shoppingOptions(current),
       ...patch,
-      updatedAt: new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString(),
+      updatedAt: laterThan(current.updatedAt),
     })
     await updatePreferences({ shopping }, database)
   })

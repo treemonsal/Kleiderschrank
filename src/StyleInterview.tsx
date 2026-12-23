@@ -153,7 +153,6 @@ export function StyleInterviewPanel({
       ref={card}
       aria-label="Freiwilliges Stilgespräch"
     >
-      <p className="eyebrow">Stilgespräch</p>
       <h3 ref={!expanded ? visibleQuestion : undefined}>
         {completed
           ? 'Stilgespräch abgeschlossen'

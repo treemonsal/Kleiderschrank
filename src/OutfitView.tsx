@@ -51,7 +51,6 @@ function SavedEditor({
       title="Outfit bearbeiten"
       closeDisabled={busy}
       dirty={!busy && name !== outfit.name}
-      eyebrow="Gespeichert"
       onClose={() => {
         if (!busy) onClose()
       }}
@@ -246,7 +245,7 @@ export function OutfitView({
           updatedAt: item.updatedAt,
         })),
       })
-      notify('Ist jetzt dein Tageslook.')
+      notify('Ist jetzt dein Tagesoutfit.')
       onToday()
     })
   const name = (id: string) => items.find((item) => item.id === id)?.name
@@ -320,7 +319,14 @@ export function OutfitView({
               </button>
               {seed !== null && !candidate && (
                 <div className="look-result" role="status">
-                  <p>{missingOutfitMessage(items, options, weather)}</p>
+                  <p>
+                    {missingOutfitMessage(
+                      items,
+                      options,
+                      weather,
+                      state?.preferences.comfort,
+                    )}
+                  </p>
                   <button className="button secondary" onClick={onAdd}>
                     Kleiderschrank ergänzen
                   </button>
@@ -345,7 +351,7 @@ export function OutfitView({
                         void action(async () => {
                           await saveOutfit(candidate.garmentIds, options)
                           notify(
-                            `„${colorTitle(candidate.garmentIds, items)}“ gespeichert.`,
+                            `«${colorTitle(candidate.garmentIds, items)}» gespeichert.`,
                           )
                         })
                       }
@@ -378,7 +384,7 @@ export function OutfitView({
               onSave={(ids) =>
                 void action(async () => {
                   await saveOutfit(ids, withAccessory(ids))
-                  notify(`„${colorTitle(ids, items)}“ gespeichert.`)
+                  notify(`«${colorTitle(ids, items)}» gespeichert.`)
                 })
               }
               onToday={(ids) => void pickForToday(ids, withAccessory(ids))}
@@ -387,7 +393,7 @@ export function OutfitView({
           )}
           {mode === 'saved' && (
             <div className="saved-looks">
-              {byLastWorn.map(({ outfit, worn }, index) => {
+              {byLastWorn.map(({ outfit, worn }) => {
                 const last = worn.at(-1)
                 return (
                   <article
@@ -401,20 +407,17 @@ export function OutfitView({
                         onClick={() => setEditing(outfit)}
                         aria-label={`${outfit.name} bearbeiten`}
                       >
-                        <h3>
-                          <small className="look-number" aria-hidden="true">
-                            {String(index + 1).padStart(2, '0')}
-                          </small>{' '}
-                          {outfit.name}
-                        </h3>
+                        <h3>{outfit.name}</h3>
                         <span>
-                          {outfit.occasion} · {worn.length}× · zuletzt{' '}
+                          {outfit.occasion} ·{' '}
                           {last
-                            ? new Date(`${last}T12:00:00`).toLocaleDateString(
-                                'de-CH',
-                                { day: 'numeric', month: 'short' },
-                              )
-                            : 'noch nie'}
+                            ? `zuletzt ${new Date(
+                                `${last}T12:00:00`,
+                              ).toLocaleDateString('de-CH', {
+                                day: 'numeric',
+                                month: 'short',
+                              })}`
+                            : 'nie getragen'}
                         </span>
                       </button>
                       <button

@@ -59,7 +59,7 @@ test('Outfits aus echtem Bestand vorschlagen, speichern, benennen, favorisieren,
   await page.getByRole('button', { name: 'Outfits', exact: true }).click()
   const saved = page.locator('.saved-look')
   await expect(saved).toHaveCount(1)
-  await expect(saved).toContainText('Büro · 0× · zuletzt noch nie')
+  await expect(saved).toContainText('Büro · nie getragen')
   await saved.getByRole('button', { name: /bearbeiten$/ }).click()
   await page.getByRole('dialog').getByLabel('Outfit-Name').fill('Mein Bürolook')
   await page
@@ -79,7 +79,7 @@ test('Outfits aus echtem Bestand vorschlagen, speichern, benennen, favorisieren,
   })
   // „Für heute“ makes the saved look today's selection and opens Heute.
   await saved.getByRole('button', { name: 'Für heute', exact: true }).click()
-  const daily = page.getByRole('region', { name: 'Dein Tageslook' })
+  const daily = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await expect(daily.locator('.outfit-piece')).toHaveCount(3)
   for (const name of ['Hemd', 'Hose', 'Sneaker'])
     await expect(

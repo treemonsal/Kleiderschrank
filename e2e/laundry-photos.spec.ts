@@ -228,7 +228,7 @@ test('Verzögert decodiertes currentSrc bleibt bei Favoriten und Wäsche gültig
   await page.goto('/')
   await wardrobe(page)
   await page
-    .getByRole('region', { name: 'Dein Tageslook' })
+    .getByRole('region', { name: 'Dein Tagesoutfit' })
     .getByRole('button', { name: 'Fotohemd öffnen', exact: true })
     .click()
   const dialog = page.getByRole('dialog')

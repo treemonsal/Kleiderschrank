@@ -126,10 +126,10 @@ async function manualWeather(page: Page) {
     .fill('Zürich')
   await page.getByRole('button', { name: 'Ort suchen', exact: true }).click()
   await page
-    .getByRole('button', { name: 'Zürich, Zürich, Schweiz', exact: true })
+    .getByRole('button', { name: 'Zürich, Schweiz', exact: true })
     .click()
   await expect(
-    page.getByText('Wetter für Zürich, Zürich, Schweiz gespeichert.', {
+    page.getByText('Wetter für Zürich, Schweiz gespeichert.', {
       exact: true,
     }),
   ).toBeVisible()
@@ -397,7 +397,7 @@ test('Standort wird erst auf Wunsch angefragt; eine Ablehnung lässt die manuell
     .fill('Zürich')
   await page.getByRole('button', { name: 'Ort suchen', exact: true }).click()
   await expect(
-    page.getByRole('button', { name: 'Zürich, Zürich, Schweiz', exact: true }),
+    page.getByRole('button', { name: 'Zürich, Schweiz', exact: true }),
   ).toBeVisible()
 })
 

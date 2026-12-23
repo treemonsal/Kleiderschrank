@@ -91,7 +91,7 @@ test('Heute getragen legt ein zweimal getragenes Oberteil automatisch in die Wä
   ])
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await page
-    .getByRole('region', { name: 'Dein Tageslook' })
+    .getByRole('region', { name: 'Dein Tagesoutfit' })
     .getByRole('button', { name: 'Heute getragen', exact: true })
     .click()
   await expect(

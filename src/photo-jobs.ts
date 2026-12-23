@@ -1,3 +1,4 @@
+import { laterThan } from './calendar'
 import { AIProviderError, type AIProblemKind } from './ai-errors'
 import type { AIPartial } from './cloud-ai'
 import { assertWardrobeCapacity } from './constraints'
@@ -88,9 +89,7 @@ export async function applyPhotoPart(
         next.cutout !== current.cutout ||
         AUTO_FIELDS.some((key) => !equal(next[key], current[key]))
       if (changed) {
-        next.updatedAt = new Date(
-          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-        ).toISOString()
+        next.updatedAt = laterThan(current.updatedAt)
         const items = await database.garments.toArray()
         assertWardrobeCapacity([
           ...items.filter((item) => item.id !== id),
@@ -157,7 +156,7 @@ export function afterPhotoFailure(
 }
 /** Steps of an ended run that saving should still try again later. */
 export const openAfterRun = (run: PhotoRun) =>
-  run.signal.aborted
+  run.signal.aborted && run.signal.reason !== 'timeout'
     ? []
     : run.steps.filter(
         (step) =>

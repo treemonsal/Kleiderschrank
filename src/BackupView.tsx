@@ -108,9 +108,6 @@ export function BackupView({
           <h2>Sicherung</h2>
           <Database size={18} />
         </div>
-        <p className="muted section-intro">
-          Exportiere regelmässig eine Sicherung in „Dateien“.
-        </p>
         <div className="settings-card">
           <button
             className="settings-action"
@@ -188,7 +185,7 @@ export function BackupView({
         <div className="storage-note">
           <ShieldCheck size={19} />
           <p>
-            iOS kann Website-Daten löschen. Sichere regelmässig in „Dateien“.
+            iOS kann Website-Daten löschen. Sichere regelmässig in «Dateien».
           </p>
         </div>
       </section>
@@ -213,7 +210,6 @@ export function BackupView({
       {pending && (
         <Sheet
           title="Sicherung prüfen"
-          eyebrow="Import"
           onClose={() => {
             if (!busy) setPending(null)
           }}
@@ -309,7 +305,6 @@ export function BackupView({
       {help && (
         <Sheet
           title="Auf dem iPhone installieren"
-          eyebrow="Installation"
           onClose={() => setHelp(false)}
         >
           <div className="install-content">

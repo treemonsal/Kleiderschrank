@@ -60,9 +60,7 @@ describe('Bessere Outfitauswahl 0.34.0', () => {
     expect(best(items, 'Büro')).toContain('hemd')
     expect(best(items, 'Abend')).toContain('hemd')
     expect(best(items, 'Freizeit')).toContain('hoodie')
-    expect(
-      occasionLookScore([{ styles: ['Sportlich'] }], 'Büro').note,
-    ).toContain('locker')
+    expect(occasionLookScore([items[0]], 'Büro').note).toContain('locker')
   })
 
   it('zieht Stücke der aktuellen Jahreszeit vor', () => {
@@ -182,8 +180,6 @@ describe('Anlass nach Namen (Büro ohne Fussballtrikot)', () => {
       piece('Loafer', 'Schuhe'),
     ]
     expect(best(items, 'Büro')).toContain('Fussball Trikot')
-    expect(
-      occasionLookScore([{ styles: [], name: 'Fussball Trikot' }], 'Büro').note,
-    ).toContain('locker')
+    expect(occasionLookScore([items[0]], 'Büro').note).toContain('locker')
   })
 })

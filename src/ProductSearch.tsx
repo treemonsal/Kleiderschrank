@@ -184,12 +184,7 @@ export function ProductSearch({
   }
 
   return (
-    <Sheet
-      title="Kleidung suchen"
-      eyebrow="Kleiderschrank"
-      className="product-search"
-      onClose={onClose}
-    >
+    <Sheet title="Kleidung suchen" className="product-search" onClose={onClose}>
       <form className="product-search-form" role="search" onSubmit={submit}>
         <input
           type="search"

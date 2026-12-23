@@ -22,9 +22,11 @@ import { haptic } from './haptics'
 import { adoptPhotoRun, holdPhotoJob, resumePhotoJobs } from './photo-queue'
 import { openAfterRun } from './photo-jobs'
 import {
-  AUTO_FIELDS,
+  BLANK_DRAFT,
   defaultName,
+  foundFor,
   isAutoField,
+  openFields,
   PHOTO_STEPS,
   type AutoField,
   type PhotoJob,
@@ -40,19 +42,9 @@ import { readAIConnection, type PhotoAttributes } from './cloud-ai'
 import { WARMTH_LABELS } from './warmth'
 import { TOP_LAYERS, TOP_LAYER_LABELS, topLayer } from './layers'
 
-const BLANK: GarmentDraft = {
-  name: '',
-  category: 'Oberteile',
-  color: '',
-  brand: '',
-  seasons: [],
-  styles: [],
-  notes: '',
-  favorite: false,
-}
 const isEmpty = (value: unknown) =>
   value === undefined ||
-  value === '' ||
+  (typeof value === 'string' && !value.trim()) ||
   (Array.isArray(value) && value.length === 0)
 
 export function Editor({
@@ -71,7 +63,7 @@ export function Editor({
   incoming?: { files: File[]; key: number }
 }) {
   const [draft, setDraft] = useState<GarmentDraft>(() =>
-    item ? { ...item } : BLANK,
+    item ? { ...item } : BLANK_DRAFT,
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -191,12 +183,10 @@ export function Editor({
     if (!steps.length) return undefined
     return {
       steps,
-      open: AUTO_FIELDS.filter((key) => {
-        if (key === 'name' && !draft.name.trim()) return true
-        if (touched.current.has(key)) return false
-        // A piece that was there before keeps every detail it already has.
-        return !item || isEmpty(draft[key]) || (!!job && key in job.open)
-      }),
+      // A piece that was there before keeps every detail it already has.
+      open: openFields(draft, touched.current).filter(
+        (key) => !item || isEmpty(draft[key]) || (!!job && key in job.open),
+      ),
       colorFromCutout: same?.colorFromCutout,
     }
   }
@@ -236,7 +226,7 @@ export function Editor({
         received.current.clear()
         touched.current.clear()
         setStoredCount((count) => count + 1)
-        setDraft(BLANK)
+        setDraft(BLANK_DRAFT)
         setPending([])
         setFreshPhoto(false)
         setRecognized(false)
@@ -259,7 +249,7 @@ export function Editor({
   return (
     <Sheet
       title={item ? 'Stück bearbeiten' : 'Neues Stück'}
-      eyebrow={storedCount ? `${storedCount} gespeichert` : 'Kleiderschrank'}
+      eyebrow={storedCount ? `${storedCount} gespeichert` : undefined}
       className="has-sheet-footer"
       onClose={onClose}
       dirty={dirty}
@@ -367,21 +357,11 @@ export function Editor({
               }}
               onAttributes={(values: PhotoAttributes) => {
                 finished('attributes')
-                const baseline = draft
-                setDraft((current) => {
-                  if (current.photo !== baseline.photo) return current
-                  const next = { ...current }
-                  for (const key of Object.keys(
-                    values,
-                  ) as (keyof PhotoAttributes)[]) {
-                    if (
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(baseline[key])
-                    )
-                      Object.assign(next, { [key]: values[key] })
-                  }
-                  return next
-                })
+                // What was entered here stays, also from before the photo.
+                setDraft((current) => ({
+                  ...current,
+                  ...foundFor(values, openFields(current, touched.current)),
+                }))
                 setRecognized(true)
                 setDirty(true)
               }}
@@ -640,7 +620,7 @@ export function Editor({
               checked={!!draft.inLaundry}
               onChange={(event) => update('inLaundry', event.target.checked)}
             />
-            In der Wäsche · aus neuen Vorschlägen ausblenden
+            In der Wäsche, nicht vorschlagen
           </label>
           <label className="field">
             Notizen

@@ -7,7 +7,8 @@ import {
   saveGarment,
 } from '../src/db'
 import { chooseDailyOutfit } from '../src/daily-outfit'
-import { generateOutfits, eligibleGarments } from '../src/generator'
+import { eligibleGarments } from '../src/eligible'
+import { generateOutfits } from '../src/generator'
 import { recentWear } from '../src/wear-history'
 import { swapDailyPiece, replacementChoices } from '../src/outfit-customization'
 import {
@@ -146,9 +147,9 @@ describe('Abwechslung und Wäsche', () => {
   })
   it('schliesst schmutzige Stücke und Alternativen aus automatischen Vorschlägen aus', () => {
     const items = [...pieces, { ...alternative, inLaundry: true }]
-    expect(eligibleGarments(items, options).map((p) => p.id)).not.toContain(
-      alternative.id,
-    )
+    expect(
+      eligibleGarments(items, options, undefined, undefined).map((p) => p.id),
+    ).not.toContain(alternative.id)
     expect(
       replacementChoices(items, ids, ids[0], options, preferences, []),
     ).toEqual([])
@@ -185,7 +186,12 @@ describe('Abwechslung und Wäsche', () => {
     expect(await db.calendar.get(today)).toEqual(before)
     await setLaundry(alternative.id, false, db)
     expect(
-      eligibleGarments(await db.garments.toArray(), options).map((p) => p.id),
+      eligibleGarments(
+        await db.garments.toArray(),
+        options,
+        undefined,
+        undefined,
+      ).map((p) => p.id),
     ).toContain(alternative.id)
   })
 })

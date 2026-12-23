@@ -2,7 +2,6 @@ import { AIProviderError } from './ai-errors'
 import {
   AI_CONNECTION_CHANGED,
   AI_CONNECTION_KEY,
-  analyzePhoto,
   readAIConnection,
   type AIConnection,
   type AIPartial,
@@ -19,7 +18,7 @@ import {
   photoStepFailed,
 } from './photo-jobs'
 import type { PhotoStep } from './photo-plan'
-import { PhotoRun, problemsOf } from './photo-run'
+import { analyzeInto, PhotoRun } from './photo-run'
 import { cutoutColor } from './product-search'
 
 /*
@@ -52,42 +51,12 @@ function pauseLane(lane: Lane, reason: unknown) {
           ? now + 60_000
           : 0
 }
-/** An own server has no time limit of its own; nothing may block a lane. */
-const TURN_LIMIT = 10 * 60 * 1000
 /** Runs of saved pieces in this window, until their outcome is written. */
 const live = new Map<string, { run: PhotoRun; settled: Promise<void> }>()
 /** Every queued run, saved or not, to stop when the consent is withdrawn. */
 const queued = new Set<PhotoRun>()
 /** Pieces open in the editor: results wait until it is closed or saved. */
 const held = new Map<string, { free: Promise<void>; release: () => void }>()
-
-/** Runs one request for the given steps and fills the run with its outcome. */
-async function analyzeInto(
-  run: PhotoRun,
-  photo: Blob,
-  connection: AIConnection,
-  steps: PhotoStep[],
-) {
-  const timer = setTimeout(() => {
-    run.fail(steps, new AIProviderError('timeout'))
-    run.abort('timeout')
-  }, TURN_LIMIT)
-  try {
-    const result = await analyzePhoto(
-      photo,
-      connection,
-      run.signal,
-      steps.length > 1 ? 'all' : steps[0],
-      (part) => run.push(part),
-    )
-    run.push(result)
-    run.fail(steps, new AIProviderError('invalid'), result.problems)
-  } catch (error) {
-    run.fail(steps, error, problemsOf(error))
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /** Queues a photo behind the ones already waiting for the same service. */
 export function queuePhotoRun(
@@ -211,6 +180,18 @@ async function otherWindowWorks() {
   return !!state?.held?.some((lock) => lock.name === LOCK)
 }
 
+/**
+ * The photo as a copy in memory: Safari deletes the file behind a stored one
+ * as soon as the piece is written again, which happens while the other step
+ * is still waiting for its turn.
+ */
+async function dueInMemory(id: string) {
+  const due = await duePhotoSteps(id)
+  if (!due) return undefined
+  const bytes = await due.photo.arrayBuffer()
+  return { ...due, photo: new Blob([bytes], { type: due.photo.type }) }
+}
+
 let resuming: Promise<unknown> = Promise.resolve()
 /** Goes on with every open job that is due. Returns when they are queued. */
 export function resumePhotoJobs(): Promise<unknown> {
@@ -225,7 +206,8 @@ export function resumePhotoJobs(): Promise<unknown> {
       jobs.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       for (const { id } of jobs) {
         if (live.has(id)) continue
-        const due = await duePhotoSteps(id)
+        // One unreadable photo must not hold up the pieces behind it.
+        const due = await dueInMemory(id).catch(() => undefined)
         if (due && !live.has(id))
           void adoptPhotoRun(
             id,

@@ -218,8 +218,12 @@ test('Aktueller eigener Server verarbeitet nur den gewünschten Schritt; Abbruch
     await page
       .getByRole('button', { name: 'Nur Angaben erneut erkennen', exact: true })
       .click()
+    // Recognition fills in the rest; the name entered by hand stays.
+    await expect(
+      page.getByRole('button', { name: attributes.color, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByLabel('Name', { exact: false })).toHaveValue(
-      attributes.name,
+      'Mein Entwurf',
     )
     expect(tasks).toEqual(['all', 'attributes', 'attributes'])
     const type = await page

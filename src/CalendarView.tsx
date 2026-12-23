@@ -259,7 +259,7 @@ export function CalendarView({
                   onClick={() => setEditing({ day, entry })}
                 >
                   <Pencil size={15} />
-                  Plan bearbeiten
+                  {entry.status === 'worn' ? 'Eintrag' : 'Plan'} bearbeiten
                 </button>
                 {entry.status === 'planned' && day <= today && (
                   <button

@@ -2,11 +2,7 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CATEGORIES, type Garment } from '../src/model'
-import {
-  DEFAULT_PREFERENCES,
-  DEFAULT_OUTFIT_OPTIONS,
-  outfitKey,
-} from '../src/outfit-model'
+import { DEFAULT_PREFERENCES, outfitKey } from '../src/outfit-model'
 import {
   buildChatContext,
   chatRevision,

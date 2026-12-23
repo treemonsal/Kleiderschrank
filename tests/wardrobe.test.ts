@@ -125,11 +125,14 @@ describe('Atomarer IndexedDB-Import', () => {
   })
   it('ersetzt den Bestand vollständig und kann auch leere Sicherungen wiederherstellen', async () => {
     await db.garments.put(garment())
+    // Work left over for a replaced piece must not show up again.
+    await db.photoJobs.put({ id: 'shirt-1', steps: [], check: true } as never)
     await importFullBackup(
       parseFullBackup(backup([garment({ id: 'replacement' })])),
       'replace',
       db,
     )
+    expect(await db.photoJobs.count()).toBe(0)
     expect(await db.garments.toCollection().primaryKeys()).toEqual([
       'replacement',
     ])

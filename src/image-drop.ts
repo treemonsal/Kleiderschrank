@@ -4,7 +4,7 @@ import { MAX_PHOTO_BYTES } from './photos'
 export const MAX_DROPPED_IMAGES = 30
 
 const BLOCKED =
-  'Diese Webseite gibt ihr Bild nicht zum Ziehen frei. Kopiere es stattdessen (Rechtsklick oder lange drücken → Bild kopieren) und setze es hier ein.'
+  'Diese Webseite gibt ihr Bild nicht zum Ziehen frei. Kopiere es stattdessen (lange drücken oder Rechtsklick, dann «Bild kopieren») und setze es hier ein.'
 
 function imageFiles(files: Iterable<File>): File[] {
   return [...files].filter((file) => file.type.startsWith('image/'))
@@ -108,7 +108,7 @@ export async function imagesFromClipboard(): Promise<File[]> {
   }
   if (!files.length)
     throw new Error(
-      'In der Zwischenablage ist kein Bild. Kopiere zuerst ein Bild (lange drücken oder Rechtsklick → Bild kopieren).',
+      'In der Zwischenablage ist kein Bild. Kopiere zuerst ein Bild (lange drücken oder Rechtsklick, dann «Bild kopieren»).',
     )
   return files.slice(0, MAX_DROPPED_IMAGES)
 }

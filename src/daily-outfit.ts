@@ -3,12 +3,9 @@ import type { CalendarEntry } from './calendar'
 import { wornCounts } from './calendar'
 import { recentWear, type RecentWear } from './wear-history'
 import { dayIndex } from './rotation'
-import {
-  eligibleGarments,
-  generateOutfits,
-  comfortOffset,
-  missingOutfitMessage,
-} from './generator'
+import { eligibleGarments } from './eligible'
+import { generateOutfits, missingOutfitMessage } from './generator'
+import { seasonFor } from './styling-rules'
 import {
   DEFAULT_OUTFIT_OPTIONS,
   isCompleteOutfit,
@@ -61,19 +58,8 @@ export function chooseDailyOutfit(
   const options: OutfitOptions = {
     ...DEFAULT_OUTFIT_OPTIONS,
     ...preferences.outfitOptions,
-    season: 'Alle',
+    season: weather ? 'Alle' : seasonFor(day),
     style: 'Alle',
-  }
-  if (options.season === 'Alle' && !weather) {
-    const month = Number(day.slice(5, 7))
-    options.season =
-      month >= 3 && month <= 5
-        ? 'Frühling'
-        : month >= 6 && month <= 8
-          ? 'Sommer'
-          : month >= 9 && month <= 11
-            ? 'Herbst'
-            : 'Winter'
   }
   const plannedEntry = calendar.find((entry) => entry.day === day)
   const planned = outfits.find((outfit) => outfit.id === plannedEntry?.outfitId)
@@ -99,7 +85,12 @@ export function chooseDailyOutfit(
   }
   const selection = preferences.dailySelection
   if (selection?.day === day) {
-    const eligible = eligibleGarments(items, selection.options, weather)
+    const eligible = eligibleGarments(
+      items,
+      selection.options,
+      weather,
+      preferences.comfort,
+    )
     const selected = selection.garmentIds.flatMap(
       (id) => eligible.find((item) => item.id === id) ?? [],
     )
@@ -142,11 +133,6 @@ export function chooseDailyOutfit(
     reasons: candidate?.reasons ?? [],
     missing: candidate
       ? undefined
-      : missingOutfitMessage(
-          items,
-          options,
-          weather,
-          comfortOffset(preferences.comfort),
-        ),
+      : missingOutfitMessage(items, options, weather, preferences.comfort),
   }
 }

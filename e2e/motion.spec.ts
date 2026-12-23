@@ -22,7 +22,7 @@ test('Menüleiste bleibt auch während der Seitenanimation vor dem Inhalt sichtb
 }) => {
   await page.goto('/')
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }),
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }),
   ).toBeVisible()
   // A solid test material makes snapshot occlusion measurable without depending
   // on garment colours or platform font rendering.
@@ -198,7 +198,7 @@ test('Schnelle Tabwechsel behalten die letzte Auswahl, auch beim sofortigen Zur�
       ),
   )
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }),
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }),
   ).toBeVisible()
   await nav.evaluate((node) => {
     const buttons = node.querySelectorAll('button')
@@ -255,7 +255,7 @@ test('Ohne optionale Animations- und Resize-APIs bleiben Filter, Navigation und 
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(
-    page.getByRole('region', { name: 'Dein Tageslook' }),
+    page.getByRole('region', { name: 'Dein Tagesoutfit' }),
   ).toBeVisible()
 })
 

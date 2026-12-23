@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error plain JavaScript worker without types
 import { cacheControl, handle, keyFor } from '../server/site-worker/index.js'
 
 const files: Record<string, { body: string; type: string; hash: string }> = {

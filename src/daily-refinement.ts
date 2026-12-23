@@ -7,7 +7,7 @@ import type {
 } from './outfit-model'
 import { DEFAULT_PREFERENCES, outfitKey } from './outfit-model'
 import { db, saveOutfit } from './db'
-import { localDay, wornCounts, type CalendarEntry } from './calendar'
+import { localDay, wornCounts, type CalendarEntry, laterThan } from './calendar'
 import { saveCalendarEntry } from './calendar-db'
 import { chooseDailyOutfit } from './daily-outfit'
 import { generateOutfits } from './generator'
@@ -124,9 +124,7 @@ export async function applyDailyRefinement(
       weather,
     ).find((item) => item.key === outfitKey(input.garmentIds))
     if (!candidate) throw conflict()
-    const updatedAt = new Date(
-      Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-    ).toISOString()
+    const updatedAt = laterThan(preferences.updatedAt)
     if (entry) {
       const outfitId = await saveOutfit(
         candidate.garmentIds,

@@ -349,6 +349,7 @@ async function syncOnce(
       for (const id of planned.deletions.garments)
         if (unchanged('garments', await database.garments.get(id), id)) {
           await database.garments.delete(id)
+          await database.photoJobs.delete(id)
           deleted++
         }
       if (

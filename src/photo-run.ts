@@ -1,8 +1,14 @@
-import type { AIPartial, PhotoProblems } from './cloud-ai'
+import { AIProviderError } from './ai-errors'
+import {
+  analyzePhoto,
+  type AIConnection,
+  type AIPartial,
+  type PhotoProblems,
+} from './cloud-ai'
 import { PHOTO_STEPS, type PhotoStep } from './photo-plan'
 
 /** The reason per step inside an error thrown for the whole analysis. */
-export function problemsOf(error: unknown): PhotoProblems {
+function problemsOf(error: unknown): PhotoProblems {
   const cause = error instanceof Error ? error.cause : undefined
   return cause && typeof cause === 'object' ? (cause as PhotoProblems) : {}
 }
@@ -61,5 +67,43 @@ export class PhotoRun {
   abort(reason?: unknown) {
     this.controller.abort(reason)
     this.end()
+  }
+}
+
+/** An own server has no time limit of its own; nothing may wait for ever. */
+const TIME_LIMIT = 10 * 60 * 1000
+
+/**
+ * Sends one request for the given steps and fills the run with its outcome.
+ * Each finished step is handed over at once; a slow other one cannot take it
+ * away again, not even when it runs into the time limit.
+ */
+export async function analyzeInto(
+  run: PhotoRun,
+  photo: Blob,
+  connection: AIConnection,
+  steps: readonly PhotoStep[] = run.steps,
+): Promise<{ warnings: string[]; error?: unknown }> {
+  const timer = setTimeout(() => {
+    // Stopping ends the other service's step as well: it is still open, too.
+    run.fail(run.steps, new AIProviderError('timeout'))
+    run.abort('timeout')
+  }, TIME_LIMIT)
+  try {
+    const result = await analyzePhoto(
+      photo,
+      connection,
+      run.signal,
+      steps.length > 1 ? 'all' : steps[0],
+      (part) => run.push(part),
+    )
+    run.push(result)
+    run.fail(steps, new AIProviderError('invalid'), result.problems)
+    return { warnings: result.warnings }
+  } catch (error) {
+    run.fail(steps, error, problemsOf(error))
+    return { warnings: [], error }
+  } finally {
+    clearTimeout(timer)
   }
 }

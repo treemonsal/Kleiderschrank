@@ -34,7 +34,7 @@ async function exported(page: Page) {
   return JSON.parse(await readFile((await (await download).path())!, 'utf8'))
 }
 for (const width of [320, 390]) {
-  test(`Tageslook ${width}px zeigt „Wärmer“ als Vorschau auf der Tafel und übernimmt erst bewusst`, async ({
+  test(`Tagesoutfit ${width}px zeigt „Wärmer“ als Vorschau auf der Tafel und übernimmt erst bewusst`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 844 })
@@ -44,7 +44,7 @@ for (const width of [320, 390]) {
     })
     await seed(page)
     const daily = page.getByRole('region', {
-      name: 'Dein Tageslook',
+      name: 'Dein Tagesoutfit',
       exact: true,
     })
     await expect(daily.locator('.outfit-piece')).toHaveCount(3)
@@ -98,7 +98,7 @@ test('„Weitere Variante“ blättert durch Alternativen und übernimmt die gez
 }) => {
   await seed(page)
   const daily = page.getByRole('region', {
-    name: 'Dein Tageslook',
+    name: 'Dein Tagesoutfit',
     exact: true,
   })
   await daily.getByRole('button', { name: 'Ähnlich', exact: true }).click()
@@ -140,12 +140,12 @@ test('Feedback „Zu auffällig“ und Ablehnung ohne Grund werden dauerhaft ges
 }) => {
   await seed(page)
   await page
-    .getByRole('button', { name: 'Tageslook: Passt nicht', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Passt nicht', exact: true })
     .click()
   await page.getByRole('button', { name: 'Zu auffällig', exact: true }).click()
   await expect(page.getByText('Grund angeben, freiwillig')).toHaveCount(0)
   await page
-    .getByRole('button', { name: 'Tageslook: Passt nicht', exact: true })
+    .getByRole('button', { name: 'Tagesoutfit: Passt nicht', exact: true })
     .click()
   await page.getByRole('button', { name: 'Ohne Grund', exact: true }).click()
   await expect(page.getByText('Grund angeben, freiwillig')).toHaveCount(0)
@@ -168,7 +168,7 @@ test('Eine inzwischen in die Wäsche gelegte Alternative überschreibt die Vorsc
 }) => {
   await seed(page)
   const dialog = page.getByRole('region', {
-    name: 'Dein Tageslook',
+    name: 'Dein Tagesoutfit',
     exact: true,
   })
   await dialog.getByRole('button', { name: 'Wärmer', exact: true }).click()
@@ -197,7 +197,7 @@ test('Ein inzwischen bestätigter Tragetag lässt sich aus einer alten Vorschau 
 }) => {
   await seed(page)
   const dialog = page.getByRole('region', {
-    name: 'Dein Tageslook',
+    name: 'Dein Tagesoutfit',
     exact: true,
   })
   await dialog.getByRole('button', { name: 'Wärmer', exact: true }).click()
@@ -232,7 +232,7 @@ test('„Heute getragen“ lässt sich direkt zurücknehmen, ohne Spuren zu hint
   await seed(page)
   const before = await exported(page)
   await page.getByRole('button', { name: 'Home', exact: true }).click()
-  const look = page.getByRole('region', { name: 'Dein Tageslook' })
+  const look = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   await look
     .getByRole('button', { name: 'Heute getragen', exact: true })
     .click()

@@ -49,10 +49,6 @@ export function recentWear(
   result.last = last
   return result
 }
-export function recentPiecePenalty(id: string, history?: RecentWear) {
-  const age = history?.pieces.get(id)
-  return age === undefined ? 0 : (Math.max(0, 7 - age) / 7) * 3
-}
 export function recentCombinationPenalty(key: string, history?: RecentWear) {
   const age = history?.combinations.get(key)
   return age === undefined ? 0 : (Math.max(0, 8 - age) / 8) * 12

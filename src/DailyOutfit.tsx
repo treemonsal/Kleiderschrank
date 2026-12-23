@@ -1,15 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { haptic } from './haptics'
 import { useLiveQuery } from 'dexie-react-hooks'
-import {
-  Check,
-  Plus,
-  CloudSun,
-  CloudOff,
-  Leaf,
-  Tag,
-  Trash2,
-} from 'lucide-react'
+import { Check, Plus, Trash2 } from 'lucide-react'
 import type { Garment } from './model'
 import { db, storageError } from './db'
 import { OutfitRating } from './OutfitRating'
@@ -33,7 +25,7 @@ import {
   undoWorn,
   type WornUndo,
 } from './calendar-db'
-import { weatherFresh, weatherLabel } from './weather'
+import { temperatureRange, weatherFresh, weatherLabel } from './weather'
 import { useClock } from './useWeather'
 import { WeatherPanel } from './WeatherPanel'
 import { useFitText } from './useFitText'
@@ -162,6 +154,12 @@ export function DailyOutfit({
       : {}),
   }).format(new Date(`${day}T12:00:00`))
   const worn = entry?.status === 'worn' && day <= today
+  const weatherNote =
+    state?.preferences.useWeather === false || !state?.weather
+      ? ''
+      : fresh
+        ? 'Wetter berücksichtigt'
+        : 'Wetter veraltet, nicht verwendet'
   const gear = gearFor(isToday && fresh ? forecast : undefined)
   const hour = new Date(now).getHours()
   const weekday = new Intl.DateTimeFormat('de-CH', { weekday: 'long' }).format(
@@ -274,7 +272,7 @@ export function DailyOutfit({
                 </small>
                 <span className="home-weather-line">
                   <span className="weather-range">
-                    {Math.round(forecast.min)}°–{Math.round(forecast.max)}°
+                    {temperatureRange(forecast)}
                   </span>
                 </span>
               </span>
@@ -342,7 +340,7 @@ export function DailyOutfit({
       <div className="day-slide-viewport">
         <section
           className="daily-look day-slide"
-          aria-label="Dein Tageslook"
+          aria-label="Dein Tagesoutfit"
           data-day={day}
           data-day-busy={busy ? 'true' : undefined}
         >
@@ -364,37 +362,14 @@ export function DailyOutfit({
               </header>
             )}
           {!state && items.length > 0 ? (
-            <p role="status">Dein Tageslook wird geladen …</p>
+            <p role="status">Dein Tagesoutfit wird geladen …</p>
           ) : state && look?.garmentIds.length ? (
             <>
-              <div className="daily-context">
-                {[
-                  look.options.occasion,
-                  !entry && state.preferences.useWeather !== false && fresh
-                    ? 'Wetter berücksichtigt'
-                    : !entry &&
-                        state.preferences.useWeather !== false &&
-                        state.weather &&
-                        !fresh
-                      ? 'Wetter veraltet · nicht verwendet'
-                      : '',
-                ]
+              <p className="daily-context">
+                {[look.options.occasion, !entry && weatherNote]
                   .filter(Boolean)
-                  .map((label) => (
-                    <span key={label} className="context-chip">
-                      {label.startsWith('Wetter berücksichtigt') ? (
-                        <CloudSun size={14} />
-                      ) : label.includes('Wetter') ? (
-                        <CloudOff size={14} />
-                      ) : label === look.options.occasion ? (
-                        <Tag size={14} />
-                      ) : (
-                        <Leaf size={14} />
-                      )}
-                      {label}
-                    </span>
-                  ))}
-              </div>
+                  .join(' · ')}
+              </p>
               <OutfitPieces
                 ids={previewIds ?? look.garmentIds}
                 changedIds={
@@ -449,7 +424,7 @@ export function DailyOutfit({
               {day <= today &&
                 (worn ? (
                   <div className="worn-line">
-                    <span>
+                    <span role="status">
                       <Check size={18} strokeWidth={1.6} />
                       Im Journal vermerkt
                     </span>
@@ -491,11 +466,10 @@ export function DailyOutfit({
                           entry?.updatedAt ?? null,
                         )
                         setUndo(result.undo)
-                        notify(
-                          result.washed.length
-                            ? `Als getragen vermerkt. ${result.washed.join(', ')} ${result.washed.length === 1 ? 'liegt' : 'liegen'} jetzt in der Wäsche.`
-                            : 'Als getragen vermerkt.',
-                        )
+                        if (result.washed.length)
+                          notify(
+                            `${result.washed.join(', ')} ${result.washed.length === 1 ? 'liegt' : 'liegen'} jetzt in der Wäsche.`,
+                          )
                       } catch (error) {
                         setError(storageError(error))
                       } finally {
@@ -512,7 +486,7 @@ export function DailyOutfit({
                   key={feedbackKey(look.garmentIds, look.options.occasion)}
                   ids={look.garmentIds}
                   occasion={look.options.occasion}
-                  label="Tageslook"
+                  label="Tagesoutfit"
                   rating={ratingFor(
                     state.feedback,
                     look.garmentIds,

@@ -89,8 +89,12 @@ test('KI-Aktivierung im Entwurf startet nichts nachträglich; neue Fotos werden 
   await dialog
     .getByRole('button', { name: 'Foto mit KI vorbereiten', exact: true })
     .click()
+  // Recognition fills in the rest; the name entered by hand stays.
+  await expect(
+    dialog.getByRole('button', { name: attributes.color, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByLabel('Name', { exact: false })).toHaveValue(
-    attributes.name,
+    'Mein Entwurf',
   )
   await expect(
     dialog.getByRole('button', { name: 'Original verwenden', exact: true }),
@@ -133,10 +137,7 @@ test('KI-Aktivierung im Entwurf startet nichts nachträglich; neue Fotos werden 
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: 'Profil', exact: true }).click()
   await expect(
-    page.getByRole('button', {
-      name: `${attributes.name} öffnen`,
-      exact: true,
-    }),
+    page.getByRole('button', { name: 'Mein Entwurf öffnen', exact: true }),
   ).toBeVisible()
 })
 

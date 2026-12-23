@@ -1,3 +1,4 @@
+import { NEUTRALS } from './color-harmony'
 import type { Garment } from './model'
 import { isCompleteOutfit } from './outfit-model'
 import { warmthProxy } from './warmth'
@@ -12,11 +13,10 @@ export interface OutfitRefinement {
   currentIds: string[]
   lockedIds: string[]
 }
-const neutral = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
 export function colorfulness(items: Garment[]) {
   if (items.some((item) => !item.color)) return undefined
   return [...new Set(items.map((item) => item.color))].reduce(
-    (sum, color) => sum + (neutral.has(color) ? 0 : color === 'Bunt' ? 2 : 1),
+    (sum, color) => sum + (NEUTRALS.has(color) ? 0 : color === 'Bunt' ? 2 : 1),
     0,
   )
 }

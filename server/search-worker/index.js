@@ -4,8 +4,8 @@
  * Keeps the SerpApi key secret (secret SERPAPI_KEY), searches Google Images
  * for clothing (Switzerland, German) and loads a chosen product image for the
  * app, which cannot read other sites' images itself. Only MyStyle's own
- * origins may call it. Results are cached for a day so the free plan's 250
- * searches a month last. Nothing about the person is stored.
+ * origins may call it. Results are cached for a day (per data centre) so the 250
+ * free searches a month last. Nothing about the person is stored.
  */
 export const ALLOWED_ORIGINS = [
   'https://mystyle.hahntim518.workers.dev',
@@ -160,6 +160,11 @@ async function image(target, origin, fetcher) {
   })
 }
 
+/**
+ * @param {Request} request
+ * @param {{ SERPAPI_KEY?: string }} env
+ * @param {(input: any, init?: RequestInit) => Promise<Response>} fetcher
+ */
 export async function handle(request, env, fetcher = fetch) {
   const origin = request.headers.get('Origin') ?? ''
   if (!ALLOWED_ORIGINS.includes(origin))

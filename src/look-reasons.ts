@@ -1,4 +1,4 @@
-import { effectiveColor } from './color-harmony'
+import { effectiveColor, isNeutral } from './color-harmony'
 import { topLayer } from './layers'
 import type { Garment, Season } from './model'
 import type { OutfitOptions, Preferences } from './outfit-model'
@@ -21,7 +21,6 @@ import {
 
 /** A few sentences are read, a wall of text is not. */
 export const MAX_REASONS = 4
-const NEUTRALS = ['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun', 'Denim']
 
 const list = (words: string[]) =>
   words.length < 2
@@ -30,8 +29,8 @@ const list = (words: string[]) =>
 
 function colorSentence(items: Garment[]): string {
   const colors = [...new Set(items.map(effectiveColor).filter(Boolean))]
-  const calm = colors.filter((color) => NEUTRALS.includes(color))
-  const accents = colors.filter((color) => !NEUTRALS.includes(color))
+  const calm = colors.filter(isNeutral)
+  const accents = colors.filter((color) => !isNeutral(color))
   if (!accents.length)
     return calm.length > 1
       ? `${list(calm)} bleiben neutral und ruhig.`
@@ -221,7 +220,7 @@ export function explainLook({
   )
   say(
     quieter
-      ? 'Nach deinem Feedback „Zu auffällig“ zählen ruhige Farben mehr.'
+      ? 'Nach deinem Feedback «Zu auffällig» zählen ruhige Farben mehr.'
       : ratings > 0 && 'Deine Bewertungen zählen mit.',
   )
   say(!weather && !!needs && `Für den ${season} gewählt, ohne Wetterdaten.`)

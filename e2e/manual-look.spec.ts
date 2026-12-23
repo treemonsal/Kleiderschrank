@@ -63,7 +63,7 @@ test('Selber zusammenstellen: Reihen wechseln, speichern und für heute wählen'
   await expect(page.locator('.profile-stats')).toHaveCount(0)
 
   await board.getByRole('button', { name: 'Für heute', exact: true }).click()
-  const daily = page.getByRole('region', { name: 'Dein Tageslook' })
+  const daily = page.getByRole('region', { name: 'Dein Tagesoutfit' })
   for (const name of ['Parka', 'Weisses Hemd', 'Jeans', 'Sneaker'])
     await expect(
       daily.getByRole('button', { name: `${name} öffnen`, exact: true }),

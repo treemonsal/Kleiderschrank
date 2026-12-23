@@ -1,3 +1,4 @@
+import { laterThan } from './calendar'
 import type { BackupData } from './backup'
 import { DEFAULT_PREFERENCES, type BackupReminderState } from './outfit-model'
 import { db } from './db'
@@ -92,16 +93,10 @@ export async function updateBackupReminder(
         firstSeenAt: new Date().toISOString(),
         ...current?.backupReminder,
         ...patch,
-        updatedAt: new Date(
-          Math.max(
-            Date.now(),
-            Date.parse(
-              current?.backupReminder?.updatedAt ??
-                current?.backupReminder?.firstSeenAt ??
-                '',
-            ) + 1 || 0,
-          ),
-        ).toISOString(),
+        updatedAt: laterThan(
+          current?.backupReminder?.updatedAt ??
+            current?.backupReminder?.firstSeenAt,
+        ),
       },
     })
   })

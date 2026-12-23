@@ -99,7 +99,7 @@ test('Journal zeigt selten getragene Stücke zuerst und Skizzen zeigen die Farbe
     .first()
     .click()
   await page.getByRole('button', { name: 'Grüner Pulli öffnen' }).click()
-  await expect(page.getByRole('dialog')).toContainText('noch nie getragen')
+  await expect(page.getByRole('dialog')).toContainText('Noch nie getragen')
 })
 
 test('Ohne bestätigte Tragetage zeigt das Journal die neuesten statt vergessener Stücke', async ({
@@ -133,7 +133,7 @@ test('Ohne bestätigte Tragetage zeigt das Journal die neuesten statt vergessene
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(
     page
-      .getByRole('region', { name: 'Dein Tageslook' })
+      .getByRole('region', { name: 'Dein Tagesoutfit' })
       .locator('.outfit-piece')
       .first(),
   ).toBeVisible()

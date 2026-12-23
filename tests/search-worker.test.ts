@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error plain JavaScript worker without type declarations
 import { allowedImageUrl, handle } from '../server/search-worker/index.js'
 
 const env = { SERPAPI_KEY: 'geheim' }

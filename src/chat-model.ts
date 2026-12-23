@@ -14,7 +14,7 @@ import type { CalendarEntry } from './calendar'
 import { localDay } from './calendar'
 import { wearStats } from './wear-stats'
 import { chooseDailyOutfit } from './daily-outfit'
-import { eligibleGarments } from './generator'
+import { eligibleGarments } from './eligible'
 import {
   createPersonalizationScorer,
   feedbackForOccasion,
@@ -66,6 +66,7 @@ export interface ChatContext {
   options: OutfitOptions
   weather?: WeatherDay
   feedback: OutfitFeedback[]
+  comfort: Preferences['comfort']
   day: string
   prompt: string
   /** Pieces whose photos are sent as one labelled collage (max. 12). */
@@ -278,6 +279,7 @@ export function buildChatContext(
     options: daily.options,
     weather,
     feedback: data.feedback,
+    comfort: data.preferences.comfort,
     day,
     prompt: instructions + JSON.stringify(reference),
     photos,
@@ -289,9 +291,10 @@ export function validateChatLook(
   options: OutfitOptions,
   items: Garment[],
   feedback: OutfitFeedback[],
-  weather?: WeatherDay,
+  weather: WeatherDay | undefined,
+  comfort: Preferences['comfort'],
 ) {
-  const eligible = eligibleGarments(items, options, weather)
+  const eligible = eligibleGarments(items, options, weather, comfort)
   const pieces = ids.flatMap(
     (id) => eligible.find((item) => item.id === id) ?? [],
   )
@@ -345,6 +348,7 @@ export function parseChatReply(
       context.items,
       context.feedback,
       context.weather,
+      context.comfort,
     )
   )
     throw new Error(

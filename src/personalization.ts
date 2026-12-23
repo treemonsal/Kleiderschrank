@@ -1,3 +1,4 @@
+import { NEUTRALS } from './color-harmony'
 import type { Garment } from './model'
 import { COLORS } from './model'
 import { interviewStyles } from './style-interview'
@@ -92,7 +93,6 @@ export function ratingWeight(updatedAt: string, now = Date.now()): number {
   return 1 - 0.2 * Math.min(1, (days - 30) / 335)
 }
 
-const neutral = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
 const bounded = (value: number) => Math.max(-1, Math.min(1, value))
 const colorPair = (a: string, b: string) => JSON.stringify([a, b].sort())
 export function createPersonalizationScorer(
@@ -125,7 +125,7 @@ export function createPersonalizationScorer(
     if (!positive && entry.reason === 'bold') {
       if (
         pieces.every((piece) => piece.color) &&
-        pieces.some((piece) => !neutral.has(piece.color))
+        pieces.some((piece) => !NEUTRALS.has(piece.color))
       ) {
         quieterVotes += weight
         observations++
@@ -187,7 +187,7 @@ export function createPersonalizationScorer(
     const unique = [
       ...new Set(pieces.map((piece) => piece.color).filter(Boolean)),
     ]
-    const accents = unique.filter((color) => !neutral.has(color)).length
+    const accents = unique.filter((color) => !NEUTRALS.has(color)).length
     let score =
       profile?.colorMood === 'neutral'
         ? accents <= 1

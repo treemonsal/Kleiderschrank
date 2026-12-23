@@ -1,15 +1,15 @@
 import type { Garment, Season } from './model'
 import type { Occasion } from './outfit-model'
 import type { WeatherDay } from './weather'
-import { FORMALITY } from './color-harmony'
+import { FORMALITY, NEUTRALS } from './color-harmony'
+import { topLayer } from './layers'
+import { isBoots, isShort } from './weather-fit'
 
 /**
  * Further transparent styling rules on recorded data only: dress code per
  * occasion, the current season, colours picked up from a pattern and pairs
  * that were really worn together. Shades, fabrics and fit stay unknown.
  */
-
-const NEUTRALS = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
 
 /**
  * Accepted dress-code range per occasion on the FORMALITY scale (−2 … 2).
@@ -49,8 +49,6 @@ const NAME_FORMALITY: [RegExp, number][] = [
   [/sneaker|jeans|t-?shirt|parka|regenjacke/i, 0],
 ]
 
-const SHORTS = /shorts\b|kurze? (hose|jeans|chino)|bermuda/i
-
 const levelByName = new Map<string, number | undefined>()
 function nameFormality(name: string): number | undefined {
   if (levelByName.has(name)) return levelByName.get(name)
@@ -74,12 +72,12 @@ export function formality(
 
 /** Clearly sporty pieces stay out of office and evening outfits. */
 export function tooCasualFor(
-  item: Pick<Garment, 'styles'> & { name?: string },
+  item: Pick<Garment, 'styles' | 'category' | 'name'>,
   occasion: Occasion,
 ): boolean {
   if (occasion !== 'Büro' && occasion !== 'Abend') return false
   const level = formality(item)
-  return (level !== undefined && level <= -1.5) || SHORTS.test(item.name ?? '')
+  return (level !== undefined && level <= -1.5) || isShort(item)
 }
 
 function outside(level: number, occasion: Occasion) {
@@ -89,7 +87,7 @@ function outside(level: number, occasion: Occasion) {
 
 /** Piece level: pieces outside the occasion's dress code score lower. */
 export function occasionItemScore(
-  item: Pick<Garment, 'styles'> & { name?: string },
+  item: Pick<Garment, 'styles' | 'category' | 'name'>,
   occasion: Occasion,
 ): number {
   const level = formality(item)
@@ -98,7 +96,7 @@ export function occasionItemScore(
 
 /** Look level: the whole outfit should meet the dress code on average. */
 export function occasionLookScore(
-  items: (Pick<Garment, 'styles'> & { name?: string })[],
+  items: Pick<Garment, 'styles' | 'category' | 'name'>[],
   occasion: Occasion,
 ): { score: number; note?: string } {
   const levels = items.flatMap((item) => formality(item) ?? [])
@@ -128,18 +126,13 @@ export function occasionLookScore(
   return { score }
 }
 
-const BOOTS = /stiefel|\bboots?\b/i
-const MID_TOP = /pull|hoodie|sweat|strick|cardigan/i
-
 /**
  * Shoes have to go with what is above them: no running shoes under suit
  * trousers, no leather shoes under joggers, no boots with shorts, and no
  * hoodie over suit trousers. Belt and shoes look right in the same colour.
  */
 export function outfitTone(
-  items: (Pick<Garment, 'styles' | 'category' | 'color'> & {
-    name?: string
-  })[],
+  items: Pick<Garment, 'styles' | 'category' | 'color' | 'name' | 'layer'>[],
   occasion?: Occasion,
 ): { score: number; note?: string } {
   const relaxed = occasion === 'Freizeit' || occasion === 'Alltag'
@@ -156,18 +149,18 @@ export function outfitTone(
     const gap = Math.abs(a - b)
     if (gap >= 2) {
       score -= gap >= 3 ? 3 : 2
-      note = `${shoe.name ?? 'Der Schuh'} passt vom Stil her nicht ganz zu ${below.name ?? 'dieser Hose'}.`
+      note = `${shoe.name} passt vom Stil her nicht ganz zu ${below.name}.`
     } else if (gap <= 1) score += 0.4
   }
   const above = items.filter((item) => item.category === 'Oberteile')
-  const top = above.find((item) => MID_TOP.test(item.name ?? '')) ?? above[0]
+  const top = above.find((item) => topLayer(item) === 'mid') ?? above[0]
   const c = top && formality(top)
   if (b !== undefined && c !== undefined && Math.abs(b - c) >= 2.5) {
     // Everyday looks know no dress code: a hint, not a ban.
     score -= relaxed ? 0.8 : 2
-    note ??= `${top.name ?? 'Das Oberteil'} und ${below.name ?? 'die Hose'} liegen im Stil weit auseinander.`
+    note ??= `${top.name} und ${below.name} liegen im Stil weit auseinander.`
   }
-  if (BOOTS.test(shoe.name ?? '') && SHORTS.test(below.name ?? '')) score -= 1.5
+  if (isBoots(shoe) && isShort(below)) score -= 1.5
   if (
     (shoe.color === 'Braun' && below.color === 'Schwarz') ||
     (shoe.color === 'Schwarz' && below.color === 'Braun')
@@ -175,8 +168,7 @@ export function outfitTone(
     score -= 0.7
   const belt = items.find(
     (item) =>
-      item.category === 'Accessoires' &&
-      /gürtel|guertel|belt/i.test(item.name ?? ''),
+      item.category === 'Accessoires' && /gürtel|guertel|belt/i.test(item.name),
   )
   if (belt?.color && shoe.color) {
     if (belt.color === shoe.color) {

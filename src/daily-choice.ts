@@ -1,6 +1,6 @@
 import { db } from './db'
-import { localDay } from './calendar'
-import { eligibleGarments } from './generator'
+import { localDay, laterThan } from './calendar'
+import { eligibleGarments } from './eligible'
 import {
   DEFAULT_PREFERENCES,
   isCompleteOutfit,
@@ -38,7 +38,12 @@ export async function chooseLookForToday(
       weatherFresh(savedWeather.report)
         ? savedWeather.report.days.find((entry) => entry.day === day)
         : undefined
-    const eligible = eligibleGarments(items, input.options, weather)
+    const eligible = eligibleGarments(
+      items,
+      input.options,
+      weather,
+      preferences.comfort,
+    )
     const pieces = input.garmentIds.flatMap(
       (id) => eligible.find((item) => item.id === id) ?? [],
     )
@@ -56,9 +61,7 @@ export async function chooseLookForToday(
       throw new UserFacingError(
         'Ein Teil dieses Outfits liegt in der Wäsche, fehlt oder passt nicht zum heutigen Wetter.',
       )
-    const updatedAt = new Date(
-      Math.max(Date.now(), Date.parse(preferences.updatedAt) + 1),
-    ).toISOString()
+    const updatedAt = laterThan(preferences.updatedAt)
     await database.preferences.put({
       ...preferences,
       dailySelection: {

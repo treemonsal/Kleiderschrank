@@ -1,5 +1,15 @@
 # Entwicklungsplan
 
+## Version 0.50.0 – Aufgeräumt
+
+- [x] App.tsx in Home, Kleiderschrank, Stück und Profil aufgeteilt, ein gemeinsamer Foto-Ablauf statt zwei
+- [x] Eigene Angaben gewinnen gegen die KI, Fotos über der Grenze gehen nicht mehr still verloren
+- [x] Ein Drittel des CSS war tot und ist weg, die Ansichten sind unverändert
+- [x] 20 Schönheitsfehler aus dem Rundgang durch alle Ansichten behoben
+- [ ] Präferenzen beim Google-Abgleich pro Feld vereinen statt letzte Änderung gewinnt
+- [ ] Unvollständige Datensätze (ohne Jahreszeiten oder Stile) abfangen
+- [ ] Die drei CSS-Dateien auf eine Schichtung zusammenführen
+
 ## Version 0.49.0 – Knopf, schnelles Erfassen, bessere Vorschläge
 
 - [x] Knopf trägt, was die Vorhersage verlangt (Home, Wetter, leerer Kleiderschrank)

@@ -48,6 +48,8 @@ export function weatherFresh(report: WeatherReport, now = Date.now()): boolean {
   const age = now - Date.parse(report.fetchedAt)
   return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= WEATHER_MAX_AGE
 }
+export const isSnow = (code: number) =>
+  (code >= 71 && code <= 77) || code === 85 || code === 86
 export function weatherLabel(code: number): string {
   if (code === 0) return 'Klar'
   if (code <= 3) return 'Teilweise bewölkt'
@@ -118,9 +120,11 @@ export async function searchLocations(
       typeof place.longitude !== 'number'
     )
       throw new Error('Die Ortssuche hat ungültige Daten geliefert.')
-    const label = [place.name, place.admin1, place.country]
-      .filter((value) => typeof value === 'string')
-      .join(', ')
+    // Cities often share their name with the canton: "Zürich, Zürich".
+    const parts = [place.name, place.admin1, place.country].filter(
+      (value) => typeof value === 'string',
+    )
+    const label = [...new Set(parts)].join(', ')
     return roundedLocation(label, place.latitude, place.longitude)
   })
 }
@@ -210,6 +214,13 @@ export async function loadWeather(
   }).toString()
   const report = parseForecast(await jsonRequest(url, signal))
   return { id: 'local', location: coarse, report, updatedAt: report.fetchedAt }
+}
+/** "−2 bis 4°": a dash between the values would read like a second minus. */
+export function temperatureRange({ min, max }: { min: number; max: number }) {
+  const [low, high] = [min, max].map((value) =>
+    String(Math.round(value) || 0).replace('-', '\u2212'),
+  )
+  return low === high ? `${low}°` : `${low} bis ${high}°`
 }
 export function parseSavedWeather(value: unknown): WeatherState {
   const state = record(value),
