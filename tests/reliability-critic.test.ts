@@ -1,13 +1,14 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  savePreferences,
+  saveStyleProfile,
   styleProfileRevision,
   updatePreferences,
   WardrobeDatabase,
 } from '../src/db'
 import { updateBackupReminder } from '../src/backup-reminder'
 import { DEFAULT_PREFERENCES } from '../src/outfit-model'
+import { DEFAULT_STYLE_PROFILE } from '../src/personalization'
 
 const databases: WardrobeDatabase[] = []
 function database() {
@@ -23,10 +24,16 @@ describe('Vorliebenrevisionen', () => {
   it('weist einen alten Vorliebenentwurf ab und erhält die neuere Auswahl', async () => {
     const db = database()
     const expected = styleProfileRevision(DEFAULT_PREFERENCES)
-    await savePreferences(['Sportlich'], ['Blau'], db)
+    await updatePreferences({ styles: ['Sportlich'], colors: ['Blau'] }, db)
     await expect(
-      savePreferences(['Elegant'], ['Weiss'], db, expected),
-    ).rejects.toThrow('Deine Stilvorlieben wurden inzwischen geändert')
+      saveStyleProfile(
+        DEFAULT_STYLE_PROFILE,
+        ['Elegant'],
+        ['Weiss'],
+        expected,
+        db,
+      ),
+    ).rejects.toThrow('Dein Stilprofil wurde inzwischen geändert')
     expect(await db.preferences.get('personal')).toMatchObject({
       styles: ['Sportlich'],
       colors: ['Blau'],
@@ -38,7 +45,13 @@ describe('Vorliebenrevisionen', () => {
     const expected = styleProfileRevision(DEFAULT_PREFERENCES)
     await updatePreferences({ useWeather: false }, db)
     await updateBackupReminder({ disabled: true }, db)
-    await savePreferences(['Elegant'], ['Weiss'], db, expected)
+    await saveStyleProfile(
+      DEFAULT_STYLE_PROFILE,
+      ['Elegant'],
+      ['Weiss'],
+      expected,
+      db,
+    )
     expect(await db.preferences.get('personal')).toMatchObject({
       styles: ['Elegant'],
       colors: ['Weiss'],

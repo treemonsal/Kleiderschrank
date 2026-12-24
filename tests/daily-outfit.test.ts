@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { chooseDailyOutfit } from '../src/daily-outfit'
 import {
   WardrobeDatabase,
-  saveOutfitOptions,
-  savePreferences,
+  saveStyleProfile,
+  styleProfileRevision,
   updatePreferences,
 } from '../src/db'
 import {
@@ -14,6 +14,7 @@ import {
   parseFullBackup,
 } from '../src/backup'
 import type { Garment } from '../src/model'
+import { DEFAULT_STYLE_PROFILE } from '../src/personalization'
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_OUTFIT_OPTIONS,
@@ -154,17 +155,24 @@ it('speichert Einstellungen atomar nebeneinander und erhält sie bei Vorlieben, 
   const database = new WardrobeDatabase(`settings-${crypto.randomUUID()}`)
   databases.push(database)
   await Promise.all([
-    saveOutfitOptions({ includeAccessory: true }, database),
-    saveOutfitOptions({ occasion: 'Büro' }, database),
+    updatePreferences({ autoLaundry: false }, database),
+    updatePreferences({ displayName: 'Mia' }, database),
     updatePreferences({ useWeather: false }, database),
   ])
-  await savePreferences(['Minimalistisch'], ['Blau'], database)
+  await saveStyleProfile(
+    { ...DEFAULT_STYLE_PROFILE, usualOccasion: 'Büro' },
+    ['Minimalistisch'],
+    ['Blau'],
+    styleProfileRevision(DEFAULT_PREFERENCES),
+    database,
+  )
   const stored = await database.preferences.get('personal')
   expect(stored?.outfitOptions).toEqual({
     ...DEFAULT_OUTFIT_OPTIONS,
-    includeAccessory: true,
     occasion: 'Büro',
   })
+  expect(stored?.autoLaundry).toBe(false)
+  expect(stored?.displayName).toBe('Mia')
   expect(stored?.useWeather).toBe(false)
   expect(stored?.styles).toEqual(['Minimalistisch'])
   const json = await createDatabaseBackup(database)

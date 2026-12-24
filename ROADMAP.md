@@ -1,5 +1,11 @@
 # Entwicklungsplan
 
+## Version 0.53.0 – Die Umkleide sagt Ja oder Nein
+
+- [x] Umkleide-Urteil: Foto im Laden, Outfits aus dem Kleiderschrank, Preis in Arbeitsstunden
+- [x] Doppelkauf, dünner Schrank, fehlendes Netz und falsche Erkennung abgefangen
+- [x] Farbharmonie, Outfit-Kacheln und Foto-Speichern je nur noch einmal im Code
+
 ## Version 0.52.0 – Die Suche zeigt zuerst, was gut aussieht
 
 - [x] Suchtreffer: reine Produktfotos vor Fotos mit Models, geprüft an den kleinen Vorschauen

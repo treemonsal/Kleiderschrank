@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from './db'
+import { db, readPreferences } from './db'
 import type { Garment } from './model'
-import { DEFAULT_PREFERENCES } from './outfit-model'
 import { outfitsWith } from './pairing'
 import { GarmentPicture } from './ui'
 
@@ -19,7 +18,7 @@ export function PairingSuggestions({
   onOpen: (id: string) => void
 }) {
   const state = useLiveQuery(async () => ({
-    preferences: (await db.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+    preferences: await readPreferences(),
     feedback: await db.feedback.toArray(),
   }))
   if (!state) return null
@@ -33,10 +32,23 @@ export function PairingSuggestions({
   const pieces = ids.flatMap(
     (id) => items.find((piece) => piece.id === id) ?? [],
   )
+  return <PieceRow title="Passt gut zu" pieces={pieces} onOpen={onOpen} />
+}
+
+/** A short titled row of pieces; tapping one opens it. */
+export function PieceRow({
+  title,
+  pieces,
+  onOpen,
+}: {
+  title: string
+  pieces: Garment[]
+  onOpen: (id: string) => void
+}) {
   if (!pieces.length) return null
   return (
-    <section className="detail-pairs" aria-label="Passt gut zu">
-      <p>Passt gut zu</p>
+    <section className="detail-pairs" aria-label={title}>
+      <p>{title}</p>
       <div>
         {pieces.map((piece) => (
           <button

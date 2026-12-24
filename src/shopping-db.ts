@@ -1,6 +1,5 @@
 import { laterThan } from './calendar'
-import { db, sortedGarments, updatePreferences } from './db'
-import { DEFAULT_PREFERENCES } from './outfit-model'
+import { db, sortedGarments, updatePreferences, readPreferences } from './db'
 import {
   parseShoppingPreferences,
   shoppingOptions,
@@ -20,8 +19,7 @@ export async function readShoppingData(database = db): Promise<ShoppingData> {
     ],
     async () => ({
       garments: await sortedGarments(database),
-      preferences:
-        (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+      preferences: await readPreferences(database),
       feedback: await database.feedback.toArray(),
       outfits: await database.outfits.toArray(),
       calendar: await database.calendar.toArray(),
@@ -33,8 +31,7 @@ export async function saveShoppingPreferences(
   database = db,
 ) {
   await database.transaction('rw', database.preferences, async () => {
-    const current =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+    const current = await readPreferences(database)
     const shopping = parseShoppingPreferences({
       ...shoppingOptions(current),
       ...patch,

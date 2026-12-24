@@ -67,6 +67,9 @@ const ProductSearch = lazy(() =>
     default: module.ProductSearch,
   })),
 )
+const FittingRoom = lazy(() =>
+  import('./FittingRoom').then((module) => ({ default: module.FittingRoom })),
+)
 const BatchImport = lazy(() =>
   import('./BatchImport').then((module) => ({ default: module.BatchImport })),
 )
@@ -133,6 +136,7 @@ export default function App() {
   const [batch, setBatch] = useState<File[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [composing, setComposing] = useState(false)
   const [naming, setNaming] = useState(false)
   const google = useGoogleSession()
@@ -546,6 +550,10 @@ export default function App() {
             setAdding(false)
             setEditor('new')
           }}
+          onCheck={() => {
+            setAdding(false)
+            setChecking(true)
+          }}
         />
       )}
       {naming && (
@@ -557,6 +565,20 @@ export default function App() {
           onClose={() => setNaming(false)}
           notify={notify}
         />
+      )}
+      {checking && (
+        <Suspense fallback={null}>
+          <FittingRoom
+            items={ready}
+            onClose={() => setChecking(false)}
+            onOpen={setSelectedId}
+            onBought={() => {
+              setChecking(false)
+              if (view !== 'wardrobe') navigate('wardrobe')
+              notify('Dein neues Stück liegt im Kleiderschrank.')
+            }}
+          />
+        </Suspense>
       )}
       {selected && !editor && (
         <GarmentDetail

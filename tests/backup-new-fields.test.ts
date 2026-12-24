@@ -91,3 +91,23 @@ describe('Zweitfarben 0.33.0', () => {
       expect(() => parseFullBackup(backup({ secondaryColors }))).toThrow()
   })
 })
+
+describe('Lohn für „Im Laden prüfen“ 0.53.0', () => {
+  const withWage = (wage: unknown) =>
+    parseFullBackup(
+      backup(
+        {},
+        { id: 'personal', styles: [], colors: [], updatedAt: stamp, wage },
+      ),
+    ).preferences?.wage
+
+  it('übernimmt den Lohn und lehnt ungültige Angaben ab', () => {
+    expect(withWage({ monthly: 980, weekly: 42, fremd: 1 })).toEqual({
+      monthly: 980,
+      weekly: 42,
+    })
+    expect(withWage(undefined)).toBeUndefined()
+    for (const wage of [980, null, { monthly: 980 }, { monthly: 1, weekly: 0 }])
+      expect(() => withWage(wage)).toThrow()
+  })
+})

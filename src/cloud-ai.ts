@@ -1,6 +1,8 @@
+import { readText } from './read-body'
 import { CATEGORIES, COLORS, SEASONS, STYLES, type GarmentDraft } from './model'
 import { isWarmth } from './warmth'
 import { isTopLayer } from './layers'
+import { parseAmount } from './work-hours'
 import { blobToDataURL, validateBackupPhotos } from './photos'
 
 export interface AIConnection {
@@ -13,7 +15,7 @@ export type PhotoAttributes = Pick<
   GarmentDraft,
   'name' | 'category' | 'color' | 'brand' | 'seasons' | 'styles' | 'notes'
 > &
-  Partial<Pick<GarmentDraft, 'warmth' | 'layer'>>
+  Partial<Pick<GarmentDraft, 'warmth' | 'layer' | 'price'>>
 export type PhotoTask = 'all' | 'attributes' | 'cutout'
 export interface AIResult {
   attributes?: PhotoAttributes
@@ -77,10 +79,6 @@ export function saveAIConnection(value: AIConnection | null) {
     window.dispatchEvent(new Event(AI_CONNECTION_CHANGED))
   return normalized
 }
-export function stylistEnabled(): boolean {
-  const connection = readAIConnection()
-  return connection?.enabled === true && connection.mode === 'community'
-}
 export function parseAttributes(value: unknown): PhotoAttributes {
   if (!value || typeof value !== 'object')
     throw new Error('Die KI hat keine prüfbaren Angaben geliefert.')
@@ -102,6 +100,7 @@ export function parseAttributes(value: unknown): PhotoAttributes {
     return [...new Set(v)] as T[]
   }
   const category = text('category', 30)
+  const price = parseAmount(String(a.price ?? ''), 100_000)
   const color = text('color', 30)
   if (
     !CATEGORIES.includes(category as GarmentDraft['category']) ||
@@ -122,6 +121,8 @@ export function parseAttributes(value: unknown): PhotoAttributes {
     ...(category === 'Oberteile' && isTopLayer(a.layer)
       ? { layer: a.layer }
       : {}),
+    // Off a visible price tag; only „Im Laden prüfen“ shows and uses it.
+    ...(price ? { price } : {}),
   }
 }
 async function readResponse(
@@ -141,28 +142,7 @@ async function readResponse(
       'Der KI-Server konnte das Foto nicht verarbeiten. Dein Original bleibt erhalten.',
     )
   }
-  const reader = response.body?.getReader()
-  if (!reader) throw new Error('Der KI-Server hat keine Antwort gesendet.')
-  const chunks: Uint8Array[] = []
-  let bytes = 0
-  try {
-    while (true) {
-      const part = await reader.read()
-      if (part.done) break
-      bytes += part.value.length
-      if (bytes > maximum) throw new Error('Die KI-Antwort ist zu gross.')
-      chunks.push(part.value)
-    }
-  } finally {
-    await reader.cancel()
-  }
-  const result = new Uint8Array(bytes)
-  let offset = 0
-  for (const chunk of chunks) {
-    result.set(chunk, offset)
-    offset += chunk.length
-  }
-  return new TextDecoder().decode(result)
+  return readText(response, maximum)
 }
 export async function checkAIConnection(
   connection: AIConnection,

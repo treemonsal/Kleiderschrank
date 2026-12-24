@@ -5,7 +5,7 @@ import type { OutfitOptions, OutfitFeedback, Preferences } from './outfit-model'
 import type { WeatherDay } from './weather'
 import type { RecentWear } from './wear-history'
 import { replacementChoices, swapDailyPiece } from './outfit-customization'
-import { storageError } from './db'
+import { useAction } from './use-action'
 /** A handful of pieces is quicker to look through than to search. */
 const SEARCH_FROM = 8
 
@@ -36,9 +36,8 @@ export function OutfitSwap({
   onClose: () => void
   notify: (text: string) => void
 }) {
-  const [query, setQuery] = useState(''),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const { busy, error, run } = useAction()
   const target = items.find((item) => item.id === targetId)
   const available = useMemo(
     () =>
@@ -86,9 +85,7 @@ export function OutfitSwap({
             disabled={busy}
             aria-label={`${item.name} übernehmen`}
             onClick={async () => {
-              setBusy(true)
-              setError('')
-              try {
+              await run(async () => {
                 await swapDailyPiece({
                   day,
                   ids,
@@ -103,11 +100,7 @@ export function OutfitSwap({
                 })
                 notify(`${item.name} ist jetzt im Outfit.`)
                 onClose()
-              } catch (error) {
-                setError(storageError(error))
-              } finally {
-                setBusy(false)
-              }
+              })
             }}
           >
             <GarmentPicture item={item} />

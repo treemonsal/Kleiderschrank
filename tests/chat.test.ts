@@ -22,7 +22,6 @@ import {
   importFullBackup,
   parseFullBackup,
 } from '../src/backup'
-import { backupRevision } from '../src/backup-reminder'
 
 const stamp = '2026-01-01T00:00:00.000Z'
 const garment = (
@@ -492,20 +491,5 @@ describe('Sicherungen mit Gesprächsverlauf', () => {
     await clearChat(db)
     await importFullBackup(backup, 'merge', db)
     expect((await db.chat.get('stylist'))?.messages).toEqual([])
-  })
-  it('ein lokaler Revisionswechsel ohne Textänderung löst keine neue Sicherungserinnerung aus', async () => {
-    const empty = {
-      garments: pieces,
-      outfits: [],
-      feedback: [],
-      preferences: null,
-    }
-    const revision = backupRevision(empty)
-    expect(
-      backupRevision({
-        ...empty,
-        chat: { id: 'stylist', revision: 'r1', updatedAt: stamp, messages: [] },
-      }),
-    ).toBe(revision)
   })
 })

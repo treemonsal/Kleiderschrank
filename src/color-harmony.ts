@@ -5,7 +5,7 @@ import type { Garment, Style } from './model'
 export const NEUTRALS = new Set(['Schwarz', 'Weiss', 'Grau', 'Beige', 'Braun'])
 
 const pair = (a: string, b: string) => [a, b].sort().join('+')
-const ACCENT_PAIRS: Record<string, [number, string]> = {
+const ACCENT_PAIRS: Record<string, Rule> = {
   [pair('Blau', 'Rosa')]: [1, 'Blau und Rosa ergeben einen weichen Kontrast.'],
   [pair('Blau', 'Gelb')]: [
     0.75,
@@ -40,7 +40,7 @@ const ACCENT_PAIRS: Record<string, [number, string]> = {
     'Rot und Grün zusammen wirken schnell weihnachtlich.',
   ],
 }
-const NEUTRAL_PAIRS: Record<string, [number, string]> = {
+const NEUTRAL_PAIRS: Record<string, Rule> = {
   [pair('Schwarz', 'Weiss')]: [
     0.5,
     'Schwarz und Weiss bilden einen klaren Kontrast.',
@@ -76,6 +76,8 @@ export const isNeutral = (color: string) =>
 export interface Harmony {
   score: number
   note?: string
+  /** Colours that clearly fight each other; a taste question never does. */
+  clash?: string
 }
 
 /** Black, white and grey count as one family, so do the earthy tones. */
@@ -121,6 +123,17 @@ export function colorBalance(items: Pick<Garment, 'category' | 'color'>[]): {
   }
 }
 
+type Rule = [score: number, note: string]
+const rulesFor = (colors: string[], table: Record<string, Rule>) =>
+  colors.flatMap((a, index) =>
+    colors.slice(index + 1).flatMap((b) => {
+      const rule = table[pair(a, b)]
+      return rule ? [rule] : []
+    }),
+  )
+/** From here on a pair is a clash and not just lively. */
+const CLASH = -1
+
 export function colorHarmony(
   items: Pick<Garment, 'category' | 'color'>[],
 ): Harmony {
@@ -128,38 +141,32 @@ export function colorHarmony(
   if (colors.length < 2) return { score: 0 }
   const unique = [...new Set(colors)]
   const accents = unique.filter((color) => !isNeutral(color))
-  let score = 0
-  let note: [number, string] | undefined
-  const remember = (entry: [number, string]) => {
-    if (entry[1] && (!note || Math.abs(entry[0]) > Math.abs(note[0])))
-      note = entry
+  const rules: Rule[] = [
+    ...rulesFor(accents, ACCENT_PAIRS),
+    ...rulesFor(
+      unique.filter((color) => NEUTRALS.has(color)),
+      NEUTRAL_PAIRS,
+    ),
+  ]
+  if (accents.includes('Bunt') && accents.length > 1)
+    rules.unshift([-1.5, 'Ein buntes Stück verträgt kaum weitere Farbakzente.'])
+  if (unique.length === 1 && colors.length >= 3)
+    rules.push([0.5, 'Ton in Ton wirkt ruhig und durchdacht.'])
+  else if (accents.length === 1 && unique.length >= 2) rules.push([0.5, ''])
+  // The strongest rule speaks for the look; the first one wins a tie.
+  const strongest = (list: Rule[]) =>
+    list.reduce<Rule | undefined>(
+      (best, rule) =>
+        rule[1] && (!best || Math.abs(rule[0]) > Math.abs(best[0]))
+          ? rule
+          : best,
+      undefined,
+    )?.[1]
+  return {
+    score: rules.reduce((sum, [score]) => sum + score, 0),
+    note: strongest(rules),
+    clash: strongest(rules.filter(([score]) => score <= CLASH)),
   }
-  if (accents.includes('Bunt') && accents.length > 1) {
-    score -= 1.5
-    remember([-1.5, 'Ein buntes Stück verträgt kaum weitere Farbakzente.'])
-  }
-  for (let i = 0; i < accents.length; i++)
-    for (let j = i + 1; j < accents.length; j++) {
-      const entry = ACCENT_PAIRS[pair(accents[i], accents[j])]
-      if (!entry) continue
-      score += entry[0]
-      remember(entry)
-    }
-  const neutrals = unique.filter((color) => NEUTRALS.has(color))
-  for (let i = 0; i < neutrals.length; i++)
-    for (let j = i + 1; j < neutrals.length; j++) {
-      const entry = NEUTRAL_PAIRS[pair(neutrals[i], neutrals[j])]
-      if (!entry) continue
-      score += entry[0]
-      remember(entry)
-    }
-  if (unique.length === 1 && colors.length >= 3) {
-    score += 0.5
-    remember([0.5, 'Ton in Ton wirkt ruhig und durchdacht.'])
-  } else if (accents.length === 1 && unique.length >= 2) {
-    score += 0.5
-  }
-  return { score, note: note?.[1] }
 }
 
 export function styleCoherence(items: Pick<Garment, 'styles'>[]): Harmony {

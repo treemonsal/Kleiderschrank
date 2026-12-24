@@ -3,16 +3,11 @@ import { haptic } from './haptics'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import type { Garment } from './model'
-import { db, storageError } from './db'
+import { db, readPreferences } from './db'
 import { OutfitRating } from './OutfitRating'
 import { StyleProfileCard } from './StyleProfile'
 import { StarterPicker } from './StarterPicker'
-import {
-  DEFAULT_PREFERENCES,
-  isCompleteOutfit,
-  feedbackKey,
-  outfitKey,
-} from './outfit-model'
+import { isCompleteOutfit, feedbackKey, outfitKey } from './outfit-model'
 import { chooseDailyOutfit } from './daily-outfit'
 import { localDay, weekDays, type CalendarEntry } from './calendar'
 import { dayColors } from './calendar-colors'
@@ -38,6 +33,7 @@ import { recentWear } from './wear-history'
 import { OutfitPieces } from './OutfitPieces'
 import { ErrorMessage, Sheet } from './ui'
 import { lookTitle } from './swatch'
+import { useAction } from './use-action'
 
 export function DailyOutfit({
   items,
@@ -65,8 +61,7 @@ export function DailyOutfit({
       db.calendar,
       db.weather,
       async () => ({
-        preferences:
-          (await db.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+        preferences: await readPreferences(),
         feedback: await db.feedback.toArray(),
         outfits: await db.outfits.toArray(),
         calendar: await db.calendar.toArray(),
@@ -138,8 +133,7 @@ export function DailyOutfit({
   const [undo, setUndo] = useState<WornUndo | null>(null)
   const [removed, setRemoved] = useState<CalendarEntry | null>(null)
   const [swapping, setSwapping] = useState<string | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, setError, run } = useAction()
   useEffect(() => {
     setError('')
     setUndo(null)
@@ -193,16 +187,10 @@ export function DailyOutfit({
         className="text-button"
         disabled={busy}
         onClick={async () => {
-          setBusy(true)
-          setError('')
-          try {
+          await run(async () => {
             await restoreCalendarEntry(removed)
             setRemoved(null)
-          } catch (error) {
-            setError(storageError(error))
-          } finally {
-            setBusy(false)
-          }
+          })
         }}
       >
         Rückgängig
@@ -433,17 +421,11 @@ export function DailyOutfit({
                         className="text-button"
                         disabled={busy}
                         onClick={async () => {
-                          setBusy(true)
-                          setError('')
-                          try {
+                          await run(async () => {
                             await undoWorn(undo)
                             setUndo(null)
                             notify('Zurückgenommen.')
-                          } catch (error) {
-                            setError(storageError(error))
-                          } finally {
-                            setBusy(false)
-                          }
+                          })
                         }}
                       >
                         Rückgängig
@@ -456,9 +438,7 @@ export function DailyOutfit({
                     disabled={busy || !complete || !!previewIds}
                     onClick={async () => {
                       haptic('success')
-                      setBusy(true)
-                      setError('')
-                      try {
+                      await run(async () => {
                         const result = await markWorn(
                           look.garmentIds,
                           look.options,
@@ -470,11 +450,7 @@ export function DailyOutfit({
                           notify(
                             `${result.washed.join(', ')} ${result.washed.length === 1 ? 'liegt' : 'liegen'} jetzt in der Wäsche.`,
                           )
-                      } catch (error) {
-                        setError(storageError(error))
-                      } finally {
-                        setBusy(false)
-                      }
+                      })
                     }}
                   >
                     <Check size={18} strokeWidth={1.6} />
@@ -509,16 +485,10 @@ export function DailyOutfit({
                   disabled={busy}
                   onClick={async () => {
                     haptic()
-                    setBusy(true)
-                    setError('')
-                    try {
+                    await run(async () => {
                       await deleteCalendarEntry(entry.day, entry.updatedAt)
                       setRemoved(entry)
-                    } catch (error) {
-                      setError(storageError(error))
-                    } finally {
-                      setBusy(false)
-                    }
+                    })
                   }}
                 >
                   <Trash2 size={16} />

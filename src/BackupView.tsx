@@ -18,12 +18,12 @@ import {
 } from './backup'
 import { validateBackupPhotos } from './photos'
 import type { Garment } from './model'
-import { storageError } from './db'
 import { ErrorMessage, Sheet } from './ui'
 import { updateBackupReminder } from './backup-reminder'
 import { AISettings } from './AISettings'
 import { DriveSyncCard } from './DriveSync'
 import { StyleProfileCard } from './StyleProfile'
+import { useAction } from './use-action'
 import { version } from '../package.json'
 
 export function BackupView({
@@ -35,8 +35,7 @@ export function BackupView({
 }) {
   const input = useRef<HTMLInputElement>(null)
   const download = useRef<{ url: string; filename: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, setError, run } = useAction()
   const [pending, setPending] = useState<BackupData | null>(null)
   const [mode, setMode] = useState<'merge' | 'replace'>('merge')
   const [exportLink, setExportLink] = useState<{
@@ -51,9 +50,7 @@ export function BackupView({
     [],
   )
   async function exportData() {
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       const exported = await createDatabaseBackupExport()
       const json = exported.json
       if (download.current) URL.revokeObjectURL(download.current.url)
@@ -73,7 +70,6 @@ export function BackupView({
       anchor.remove()
       await updateBackupReminder({
         lastExportedAt: exported.exportedAt,
-        lastExportedRevision: exported.revision,
       }).catch(() =>
         setError(
           'Die Datei ist bereit. Die Erinnerung konnte nicht aktualisiert werden.',
@@ -82,15 +78,7 @@ export function BackupView({
       notify(
         'Sicherung erstellt. Bitte speichere die Datei an einem sicheren Ort.',
       )
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Die Sicherung konnte nicht erstellt werden.',
-      )
-    } finally {
-      setBusy(false)
-    }
+    }, 'Die Sicherung konnte nicht erstellt werden.')
   }
   return (
     <div className="view settings-view">
@@ -152,24 +140,14 @@ export function BackupView({
             const file = e.target.files?.[0]
             e.target.value = ''
             if (!file) return
-            setBusy(true)
-            setError('')
-            try {
+            await run(async () => {
               if (file.size > MAX_BACKUP_BYTES)
                 throw new Error('Die Sicherung ist grösser als 100 MB.')
               const data = parseFullBackup(await file.text())
               await validateBackupPhotos(data.garments)
               setPending(data)
               setMode('merge')
-            } catch (err) {
-              setError(
-                err instanceof Error
-                  ? err.message
-                  : 'Die Datei konnte nicht gelesen werden.',
-              )
-            } finally {
-              setBusy(false)
-            }
+            }, 'Die Datei konnte nicht gelesen werden.')
           }}
         />
         {exportLink && (
@@ -278,19 +256,13 @@ export function BackupView({
               className={`button full ${mode === 'replace' ? 'danger' : 'primary'}`}
               disabled={busy}
               onClick={async () => {
-                setBusy(true)
-                setError('')
-                try {
+                await run(async () => {
                   const count = await importFullBackup(pending, mode)
                   setPending(null)
                   notify(
                     `${count} ${count === 1 ? 'Stück' : 'Stücke'} importiert.`,
                   )
-                } catch (err) {
-                  setError(storageError(err))
-                } finally {
-                  setBusy(false)
-                }
+                })
               }}
             >
               {busy

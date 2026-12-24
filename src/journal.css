@@ -366,7 +366,6 @@ button:disabled {
   margin: 16px 0 0;
   padding: 20px;
 }
-.daily-look .online-stylist,
 .daily-look .outfit-reasons {
   box-shadow: none;
 }
@@ -511,7 +510,6 @@ summary {
 .text-button:hover {
   text-decoration: underline;
 }
-.daily-look .online-stylist,
 .daily-look .outfit-reasons {
   background: var(--background);
 }
@@ -555,9 +553,6 @@ summary:focus-visible {
 }
 
 /* ── Journal theme ─────────────────────────────────────────────────── */
-::selection {
-  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
-}
 h1,
 h2,
 h3,
@@ -634,7 +629,6 @@ textarea:focus-visible {
 .style-profile-card,
 .style-invitation,
 .backup-reminder,
-.online-stylist,
 details.outfit-reasons {
   background: transparent;
   box-shadow: none;
@@ -1137,10 +1131,6 @@ details.outfit-reasons p {
   .chip svg {
     transition: none !important;
   }
-}
-
-.daily-look .online-stylist {
-  margin-top: 22px;
 }
 .daily-look .outfit-reasons {
   background: none;
@@ -1743,7 +1733,6 @@ details.outfit-reasons p {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: color-mix(in srgb, var(--color-bg) 97%, transparent);
   pointer-events: none;
 }
 .drop-overlay > span {

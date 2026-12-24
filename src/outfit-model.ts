@@ -4,6 +4,7 @@ import { accessoriesFit } from './accessories'
 import type { StyleInterview } from './style-interview'
 import type { ShoppingPreferences } from './shopping-model'
 import type { SwapNote } from './swap-history'
+import type { Wage } from './work-hours'
 
 export const OCCASIONS = ['Alltag', 'Büro', 'Abend', 'Freizeit'] as const
 export type Occasion = (typeof OCCASIONS)[number]
@@ -76,6 +77,8 @@ export interface Preferences {
   autoLaundry?: boolean
   /** Personal temperature feeling; shifts layering thresholds. */
   comfort?: Comfort
+  /** Turns prices into working hours; never leaves for any AI. */
+  wage?: Wage
   /** Pieces exchanged in daily outfits, a gentle hint for later ones. */
   swaps?: SwapNote[]
   /** Name shown on the profile; without it the Google account or „Profil“. */

@@ -1,3 +1,4 @@
+import { readBody, readText } from './read-body'
 import {
   parseAttributes,
   type AIPartial,
@@ -21,6 +22,7 @@ seasons: array from Frühling, Sommer, Herbst, Winter, or [] if uncertain,
 styles: array from Casual, Minimalistisch, Elegant, Sportlich, Streetwear, Vintage, or [],
 warmth: 1 (light, e.g. T-shirt, linen, sandals), 2 (medium, e.g. shirt, jeans, sneakers) or 3 (warm, e.g. knit, wool coat, boots), or null if uncertain,
 layer: only for Oberteile: "base" for T-shirts, shirts, blouses, polos and tops worn next to the skin, "mid" for pullovers, hoodies, sweatshirts, knits and cardigans worn over them; null otherwise,
+price: number in Swiss francs from a price tag visible in the photo, the lower one if reduced; null without a tag, if unreadable or only in another currency,
 notes: short German description of visible details only, max 400 chars. Do not invent fabric, fit or personal characteristics. Seasons/style are estimates. If no clothing is recognizable return null.`
 const options = {
   credentials: 'omit',
@@ -37,78 +39,27 @@ async function fetchService(url: string, init: RequestInit): Promise<Response> {
     throw new AIProviderError('network')
   }
 }
-async function errorBody(response: Response): Promise<string> {
-  const reader = response.body?.getReader()
-  if (!reader) return ''
-  const chunks: Uint8Array[] = []
-  let size = 0
+function parsed(text: string): unknown {
   try {
-    while (size < 8192) {
-      const part = await reader.read()
-      if (part.done) break
-      const chunk = part.value.subarray(0, 8192 - size)
-      chunks.push(chunk)
-      size += chunk.length
-    }
+    return JSON.parse(text)
   } catch {
-    /* HTTP status still provides useful evidence. */
-  } finally {
-    await reader.cancel().catch(() => {})
+    return text
   }
-  const data = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    data.set(chunk, offset)
-    offset += chunk.length
-  }
-  return new TextDecoder().decode(data)
 }
-async function bytes(
-  response: Response,
-  maximum: number,
-): Promise<Uint8Array<ArrayBuffer>> {
-  if (!response.ok) {
-    const body = await errorBody(response)
-    let detail: unknown = body
-    try {
-      detail = JSON.parse(body)
-    } catch {
-      /* Plain-text provider error. */
-    }
-    throw providerError(
-      detail,
-      response.status,
-      response.headers.get('Retry-After'),
-    )
-  }
-  const reader = response.body?.getReader()
-  if (!reader) throw new Error('Der KI-Dienst hat keine Antwort gesendet.')
-  const chunks: Uint8Array[] = []
-  let size = 0
-  try {
-    while (true) {
-      const part = await reader.read()
-      if (part.done) break
-      size += part.value.length
-      if (size > maximum) throw new Error('Die KI-Antwort ist zu gross.')
-      chunks.push(part.value)
-    }
-  } finally {
-    await reader.cancel()
-  }
-  const result = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    result.set(chunk, offset)
-    offset += chunk.length
-  }
-  return result
+async function checked(response: Response): Promise<Response> {
+  if (response.ok) return response
+  // The HTTP status still helps when the text cannot be read.
+  throw providerError(
+    parsed(await readText(response, 8192, 'cut').catch(() => '')),
+    response.status,
+    response.headers.get('Retry-After'),
+  )
 }
 async function json(
   response: Response,
   maximum = 1024 * 1024,
 ): Promise<unknown> {
-  return JSON.parse(new TextDecoder().decode(await bytes(response, maximum)))
+  return JSON.parse(await readText(await checked(response), maximum))
 }
 export function completedEvent(text: string): unknown {
   for (const block of text.split(/\r?\n\r?\n/)) {
@@ -117,26 +68,12 @@ export function completedEvent(text: string): unknown {
       .find((line) => line.startsWith('event:'))
       ?.slice(6)
       .trim()
-    if (event === 'error') {
-      const data = lines
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-        .join('\n')
-      let detail: unknown = data
-      try {
-        detail = JSON.parse(data)
-      } catch {
-        /* Plain-text event. */
-      }
-      throw providerError(detail)
-    }
-    if (event === 'complete')
-      return JSON.parse(
-        lines
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-          .join('\n'),
-      )
+    const data = lines
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n')
+    if (event === 'error') throw providerError(parsed(data))
+    if (event === 'complete') return JSON.parse(data)
   }
   throw new Error('Die KI-Anfrage wurde ohne fertiges Ergebnis beendet.')
 }
@@ -165,7 +102,7 @@ export async function callCommunity(
     { ...options, signal },
   )
   return completedEvent(
-    new TextDecoder().decode(await bytes(response, 2 * 1024 * 1024)),
+    await readText(await checked(response), 2 * 1024 * 1024),
   )
 }
 export async function checkCommunity(signal: AbortSignal) {
@@ -279,8 +216,10 @@ async function removeBackground(photo: Blob, signal: AbortSignal) {
     ],
     signal,
   )
-  const data = await bytes(
-    await fetchService(cutoutAsset(result), { ...options, signal }),
+  const data = await readBody(
+    await checked(
+      await fetchService(cutoutAsset(result), { ...options, signal }),
+    ),
     6 * 1024 * 1024,
   )
   if (

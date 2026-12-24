@@ -1,3 +1,5 @@
+import { drawScaled, openImage, readPixels } from './image'
+
 /*
  * "Ausrichten": makes a cut-out sit neatly in the wardrobe, on the device,
  * without any AI call (the free AI quota stays for cut-outs and recognition).
@@ -112,32 +114,11 @@ export function opaqueBox(
     : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
 }
 
-function load(blob: Blob) {
-  const url = URL.createObjectURL(blob)
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('Bild nicht lesbar'))
-    img.src = url
-  }).finally(() => URL.revokeObjectURL(url))
-}
-
 /** Upright, trimmed and centred; returns the input when it has no cut-out. */
 export async function tidyCutout(cutout: Blob, max = 1024): Promise<Blob> {
-  const image = await load(cutout)
-  const scale = Math.min(
-    1,
-    max / Math.max(image.naturalWidth, image.naturalHeight),
-  )
-  const w = Math.max(1, Math.round(image.naturalWidth * scale))
-  const h = Math.max(1, Math.round(image.naturalHeight * scale))
-  const source = document.createElement('canvas')
-  source.width = w
-  source.height = h
-  const sc = source.getContext('2d', { willReadFrequently: true })
-  if (!sc) return cutout
-  sc.drawImage(image, 0, 0, w, h)
-  const pixels = sc.getImageData(0, 0, w, h).data
+  const image = await openImage(cutout, 'Bild nicht lesbar')
+  const context = drawScaled(image, max)
+  const { data: pixels, width: w, height: h } = readPixels(context)
   // Only real cut-outs (with transparency) are tidied.
   if (!pixels.some((value, index) => index % 4 === 3 && value < 16))
     return cutout
@@ -150,8 +131,8 @@ export async function tidyCutout(cutout: Blob, max = 1024): Promise<Blob> {
   if (!tc) return cutout
   tc.translate(side / 2, side / 2)
   tc.rotate((angle * Math.PI) / 180)
-  tc.drawImage(source, -w / 2, -h / 2)
-  const box = opaqueBox(tc.getImageData(0, 0, side, side).data, side, side)
+  tc.drawImage(context.canvas, -w / 2, -h / 2)
+  const box = opaqueBox(readPixels(tc).data, side, side)
   if (!box) return cutout
   // Square with 6 % room: every piece the same size in the grid.
   const size = Math.ceil(Math.max(box.w, box.h) * 1.12)

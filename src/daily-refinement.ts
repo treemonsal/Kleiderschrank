@@ -5,8 +5,8 @@ import type {
   Preferences,
   SavedOutfit,
 } from './outfit-model'
-import { DEFAULT_PREFERENCES, outfitKey } from './outfit-model'
-import { db, saveOutfit } from './db'
+import { outfitKey } from './outfit-model'
+import { db, saveOutfit, readPreferences } from './db'
 import { localDay, wornCounts, type CalendarEntry, laterThan } from './calendar'
 import { saveCalendarEntry } from './calendar-db'
 import { chooseDailyOutfit } from './daily-outfit'
@@ -60,8 +60,7 @@ export async function applyDailyRefinement(
         'Dein Tag oder dein Kleiderschrank wurde inzwischen geändert. Öffne die Anpassung erneut.',
       )
     const entry = await database.calendar.get(input.day)
-    const preferences =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+    const preferences = await readPreferences(database)
     if (
       input.day !== localDay() ||
       entry?.status === 'worn' ||

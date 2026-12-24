@@ -8,7 +8,6 @@ import {
   STYLES,
   type Garment,
 } from './model'
-import { backupRevision } from './backup-reminder'
 import { parseStyleProfile } from './personalization'
 import { parseStyleInterview } from './style-interview'
 import {
@@ -29,6 +28,7 @@ import {
 import { isWarmth } from './warmth'
 import { mergeSwaps, parseSwaps } from './swap-history'
 import { isTopLayer } from './layers'
+import { isWage, type Wage } from './work-hours'
 import { parseSavedWeather, type WeatherState } from './weather'
 import {
   assertWardrobeCapacity,
@@ -58,13 +58,17 @@ export interface BackupData {
   weather?: WeatherState | null
   chat?: ChatSession | null
 }
-const layer = (value: unknown) => {
-  if (!isTopLayer(value)) throw invalid()
-  return value
-}
-const warmth = (value: unknown) => {
-  if (!isWarmth(value)) throw invalid()
-  return value
+const checked =
+  <T>(valid: (value: unknown) => value is T) =>
+  (value: unknown): T => {
+    if (!valid(value)) throw invalid()
+    return value
+  }
+const layer = checked(isTopLayer)
+const warmth = checked(isWarmth)
+const wage = (value: unknown): Wage => {
+  const { monthly, weekly } = checked(isWage)(value)
+  return { monthly, weekly }
 }
 const invalid = () =>
   new Error(
@@ -99,11 +103,9 @@ export async function createDatabaseBackup(database = db): Promise<string> {
 }
 export async function createDatabaseBackupExport(database = db) {
   const data = await readBackupData(database)
-  const revision = backupRevision(data),
-    exportedAt = laterThan(data.preferences?.backupReminder?.updatedAt)
+  const exportedAt = laterThan(data.preferences?.backupReminder?.updatedAt)
   const preferences = data.preferences ?? { ...DEFAULT_PREFERENCES }
   return {
-    revision,
     exportedAt,
     json: await createBackup(data.garments, {
       ...data,
@@ -114,7 +116,6 @@ export async function createDatabaseBackupExport(database = db) {
           ...preferences.backupReminder,
           updatedAt: exportedAt,
           lastExportedAt: exportedAt,
-          lastExportedRevision: revision,
         },
       },
     }),
@@ -517,6 +518,7 @@ export function parseFullBackup(
       ...(item.comfort === undefined
         ? {}
         : { comfort: choice(item.comfort, COMFORTS) }),
+      ...(item.wage === undefined ? {} : { wage: wage(item.wage) }),
       ...(item.displayName === undefined
         ? {}
         : { displayName: text(item.displayName, 40) }),

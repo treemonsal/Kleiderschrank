@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { haptic } from './haptics'
 import { ThumbsDown, ThumbsUp } from 'lucide-react'
-import { db, setOutfitFeedback, storageError, toggleOutfitLike } from './db'
+import { db, setOutfitFeedback, toggleOutfitLike } from './db'
 import type { Occasion, OutfitFeedback } from './outfit-model'
 import { FEEDBACK_REASONS } from './personalization'
 import { ErrorMessage } from './ui'
+import { useAction } from './use-action'
 
 export function OutfitRating({
   ids,
@@ -22,14 +23,11 @@ export function OutfitRating({
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, setError, run } = useAction()
   const relevant = !rating?.occasion || rating.occasion === occasion
   const liked = relevant && rating?.verdict === 'liked'
   async function rate(reason?: OutfitFeedback['reason'], rejected = false) {
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       if (reason || rejected) {
         await setOutfitFeedback(ids, 'rejected', db, { reason, occasion })
         notify(
@@ -48,11 +46,7 @@ export function OutfitRating({
         )
       }
       setOpen(false)
-    } catch (error) {
-      setError(storageError(error))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   const rejected = relevant && rating?.verdict === 'rejected'
   const chips: Record<keyof typeof FEEDBACK_REASONS, string> = {

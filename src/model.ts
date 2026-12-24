@@ -30,6 +30,15 @@ export const COLORS = [
   { name: 'Bunt', hex: 'conic-gradient(#d5a7b5,#dec17b,#718ba8,#d5a7b5)' },
 ] as const
 export type Category = (typeof CATEGORIES)[number]
+/** What one piece of a category is called. */
+export const SINGULAR: Record<Category, string> = {
+  Oberteile: 'Oberteil',
+  Hosen: 'Hose',
+  Kleider: 'Kleid',
+  Jacken: 'Jacke',
+  Schuhe: 'Schuhe',
+  Accessoires: 'Accessoire',
+}
 export type Season = (typeof SEASONS)[number]
 export type Style = (typeof STYLES)[number]
 export type Warmth = 1 | 2 | 3

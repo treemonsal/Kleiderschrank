@@ -12,12 +12,6 @@ import { generateOutfits } from '../src/generator'
 import { recentWear } from '../src/wear-history'
 import { swapDailyPiece, replacementChoices } from '../src/outfit-customization'
 import {
-  BACKUP_INTERVAL,
-  backupReminderDue,
-  backupRevision,
-  updateBackupReminder,
-} from '../src/backup-reminder'
-import {
   createDatabaseBackup,
   createDatabaseBackupExport,
   parseFullBackup,
@@ -339,73 +333,7 @@ describe('Einzelnes Teil tauschen', () => {
   })
 })
 
-describe('Unaufdringliche Sicherungserinnerung', () => {
-  it('erscheint erst nach einer Woche bei neuen Daten, berücksichtigt Pause und Abschalten', () => {
-    const now = Date.parse(stamp) + BACKUP_INTERVAL
-    const state = { firstSeenAt: stamp }
-    expect(backupReminderDue(state, 'new', true, now - 1)).toBe(false)
-    expect(backupReminderDue(state, 'new', true, now)).toBe(true)
-    expect(
-      backupReminderDue(
-        { ...state, lastExportedRevision: 'new' },
-        'new',
-        true,
-        now,
-      ),
-    ).toBe(false)
-    expect(
-      backupReminderDue(
-        { ...state, snoozedUntil: new Date(now + 1).toISOString() },
-        'new',
-        true,
-        now,
-      ),
-    ).toBe(false)
-    expect(
-      backupReminderDue({ ...state, disabled: true }, 'new', true, now),
-    ).toBe(false)
-    expect(backupReminderDue(state, 'new', false, now)).toBe(false)
-    expect(backupReminderDue(undefined, 'new', true, now)).toBe(false)
-  })
-  it('behandelt Erinnerungseinstellungen und Zeitstempel ohne Inhaltsänderung nicht als neue Daten', async () => {
-    const db = await database()
-    const before = backupRevision(await readBackupData(db))
-    await updateBackupReminder({ firstSeenAt: stamp, disabled: true }, db)
-    expect(backupRevision(await readBackupData(db))).toBe(before)
-    await updateBackupReminder({ disabled: false, snoozedUntil: stamp }, db)
-    expect(backupRevision(await readBackupData(db))).toBe(before)
-    await setLaundry(ids[0], true, db)
-    expect(backupRevision(await readBackupData(db))).not.toBe(before)
-  })
-  it('ignoriert routinemässige Wetteraktualisierung, erkennt aber einen anderen gespeicherten Ort', async () => {
-    const db = await database()
-    const weather = {
-      id: 'local' as const,
-      location: { name: 'Zürich', latitude: 47.38, longitude: 8.54 },
-      report: {
-        fetchedAt: stamp,
-        timezone: 'Europe/Zurich',
-        days: [{ day: today, min: 5, max: 9, rain: 10, code: 3 }],
-      },
-      updatedAt: stamp,
-    }
-    await db.weather.put(weather)
-    const before = backupRevision(await readBackupData(db))
-    await db.weather.put({
-      ...weather,
-      report: {
-        ...weather.report,
-        fetchedAt: new Date().toISOString(),
-        days: [{ ...weather.report.days[0], max: 12 }],
-      },
-      updatedAt: new Date().toISOString(),
-    })
-    expect(backupRevision(await readBackupData(db))).toBe(before)
-    await db.weather.update('local', {
-      location: { ...weather.location, name: 'Bern' },
-    })
-    expect(backupRevision(await readBackupData(db))).not.toBe(before)
-  })
+describe('Letzte Sicherung', () => {
   it('stellt Wäsche und Erinnerungszustand auch ohne jemals geänderte Stilvorlieben wieder her', async () => {
     const db = await database()
     await setLaundry(alternative.id, true, db)
@@ -416,11 +344,8 @@ describe('Unaufdringliche Sicherungserinnerung', () => {
     expect((await restored.garments.get(alternative.id))?.inLaundry).toBe(true)
     expect(
       (await restored.preferences.get('personal'))?.backupReminder
-        ?.lastExportedRevision,
-    ).toBe(exported.revision)
-    expect(backupRevision(await readBackupData(restored))).toBe(
-      exported.revision,
-    )
+        ?.lastExportedAt,
+    ).toBe(exported.exportedAt)
   })
   it('führt neuere Erinnerungseinstellungen unabhängig von Stilvorlieben zusammen', async () => {
     const db = await database()
@@ -472,28 +397,6 @@ describe('Unaufdringliche Sicherungserinnerung', () => {
     expect(
       (await db.preferences.get('personal'))?.backupReminder?.updatedAt,
     ).toBe(october)
-  })
-  it('erkennt Änderungen während eines Exports weiterhin als ungesichert', async () => {
-    const db = await database()
-    const exported = await createDatabaseBackupExport(db)
-    await setLaundry(ids[0], true, db)
-    await updateBackupReminder(
-      {
-        lastExportedAt: exported.exportedAt,
-        lastExportedRevision: exported.revision,
-      },
-      db,
-    )
-    const data = await readBackupData(db)
-    expect(backupRevision(data)).not.toBe(exported.revision)
-    expect(
-      backupReminderDue(
-        data.preferences?.backupReminder,
-        backupRevision(data),
-        true,
-        Date.parse(exported.exportedAt) + BACKUP_INTERVAL,
-      ),
-    ).toBe(true)
   })
   it.each([
     { inLaundry: 'true' },

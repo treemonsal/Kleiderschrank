@@ -3,11 +3,10 @@ import { haptic } from './haptics'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Heart, Trash2 } from 'lucide-react'
 import type { Garment } from './model'
-import { db, saveOutfit, storageError, updateOutfit } from './db'
+import { db, saveOutfit, updateOutfit, readPreferences } from './db'
 import { generateOutfits, missingOutfitMessage } from './generator'
 import { dayIndex } from './rotation'
 import {
-  DEFAULT_PREFERENCES,
   DEFAULT_OUTFIT_OPTIONS,
   OCCASIONS,
   outfitKey,
@@ -25,6 +24,7 @@ import { useViewState } from './view-memory'
 import { chooseLookForToday } from './daily-choice'
 import { lookTitle } from './swatch'
 import { ManualLook } from './ManualLook'
+import { useAction } from './use-action'
 
 function colorTitle(ids: string[], items: Garment[]) {
   return lookTitle(
@@ -43,8 +43,7 @@ function SavedEditor({
   notify: (message: string) => void
 }) {
   const [name, setName] = useState(outfit.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, run } = useAction()
   const [confirm, setConfirm] = useState(false)
   return (
     <Sheet
@@ -58,20 +57,14 @@ function SavedEditor({
       <form
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          setError('')
-          try {
+          await run(async () => {
             await updateOutfit(outfit.id, {
               name,
               expectedUpdatedAt: outfit.updatedAt,
             })
             notify('Der Outfit-Name wurde gespeichert.')
             onClose()
-          } catch (error) {
-            setError(storageError(error))
-          } finally {
-            setBusy(false)
-          }
+          })
         }}
       >
         <label className="field">
@@ -110,16 +103,11 @@ function SavedEditor({
               className="button danger"
               disabled={busy}
               onClick={async () => {
-                setBusy(true)
-                try {
+                await run(async () => {
                   await deleteOutfit(outfit.id)
                   notify('Das Outfit wurde gelöscht.')
                   onClose()
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
+                })
               }}
             >
               Outfit endgültig löschen
@@ -169,8 +157,7 @@ export function OutfitView({
               a.id.localeCompare(b.id),
           ),
           feedback: await db.feedback.toArray(),
-          preferences:
-            (await db.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+          preferences: await readPreferences(),
           calendar: await db.calendar.toArray(),
           weather: await db.weather.get('local'),
         }),
@@ -193,8 +180,7 @@ export function OutfitView({
   // Each press moves the rotation on, so other pieces get their turn.
   const [seed, setSeed] = useViewState<number | null>('outfits.seed', null)
   const [editing, setEditing] = useState<SavedOutfit | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, setError, run } = useAction()
   const options: OutfitOptions = {
     ...DEFAULT_OUTFIT_OPTIONS,
     includeAccessory:
@@ -223,17 +209,9 @@ export function OutfitView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, occasion, seed, state, weather, today],
   )
-  async function action(callback: () => Promise<unknown>) {
+  const action = (callback: () => Promise<unknown>) => {
     haptic('success')
-    setBusy(true)
-    setError('')
-    try {
-      await callback()
-    } catch (error) {
-      setError(storageError(error))
-    } finally {
-      setBusy(false)
-    }
+    return run(callback)
   }
   const pickForToday = (garmentIds: string[], lookOptions: OutfitOptions) =>
     action(async () => {

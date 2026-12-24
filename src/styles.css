@@ -337,31 +337,6 @@ fieldset {
   min-height: 44px;
   padding: 4px 0;
 }
-.empty-icon {
-  color: var(--accent);
-  position: relative;
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  width: 70px;
-  height: 70px;
-  border-radius: 50%;
-  background: var(--soft);
-  margin-bottom: 17px;
-}
-.empty-icon > span {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  font-size: 9px;
-  width: 23px;
-  height: 23px;
-  display: grid;
-  place-items: center;
-}
 .button {
   font-feature-settings: 'ss01';
   display: inline-flex;
@@ -1659,8 +1634,6 @@ fieldset {
 }
 
 .daily-context {
-  color: var(--muted);
-  font-size: 11px;
   line-height: 1.6;
 }
 .daily-add {
@@ -1724,14 +1697,7 @@ fieldset {
     transform 220ms var(--ease-spring),
     fill 180ms ease;
 }
-:is(
-    .icon-button,
-    .favorite-button,
-    .profile-button,
-    .round-button,
-    .text-button
-  ):not(:disabled):active
-  > svg {
+:is(.icon-button, .profile-button, .text-button):not(:disabled):active > svg {
   transform: scale(0.88);
 }
 .nav-icon {
@@ -1754,20 +1720,6 @@ fieldset {
 :is(.garment-open, .outfit-piece):active .garment-picture {
   transform: scale(0.975);
 }
-.online-stylist {
-  margin-top: 24px;
-  padding: 20px;
-  text-align: left;
-}
-.online-stylist h2 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.4px;
-}
-.online-stylist > p,
 .stylist-disclosure {
   margin-top: 12px;
   font-size: 13px;
@@ -1779,15 +1731,6 @@ fieldset {
   align-items: center;
   min-height: 44px;
   cursor: pointer;
-}
-.online-stylist .field {
-  margin: 8px 0 16px;
-}
-.online-stylist input {
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  font-size: 16px;
 }
 
 /* Keep page motion in the normal stacking order beneath the fixed glass bar. */
@@ -1868,22 +1811,8 @@ fieldset {
   .toast {
     animation: none !important;
   }
-  :is(
-    .button,
-    .icon-button,
-    .favorite-button,
-    .profile-button,
-    .round-button,
-    .text-button
-  ):active,
-  :is(
-      .icon-button,
-      .favorite-button,
-      .profile-button,
-      .round-button,
-      .text-button
-    ):active
-    > svg,
+  :is(.button, .icon-button, .profile-button, .text-button):active,
+  :is(.icon-button, .profile-button, .text-button):active > svg,
   :is(.garment-open, .outfit-piece):active .garment-picture,
   .garment-open:hover .garment-picture {
     transform: none !important;

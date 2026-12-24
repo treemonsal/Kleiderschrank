@@ -46,6 +46,31 @@ export const isBase = (item: Garment) => topLayer(item) === 'base'
 export const isPullover = (item: Garment) => topLayer(item) === 'mid'
 
 /**
+ * The best looks, but visibly different ones: a shared piece costs up to
+ * `weight` points, so three looks never only swap a shoe.
+ */
+export function pickVaried<T extends { selected: Garment[]; score: number }>(
+  ranked: T[],
+  weight: number,
+  limit = 3,
+): T[] {
+  const open = [...ranked]
+  const picked: T[] = []
+  while (open.length && picked.length < limit) {
+    const scores = open.map(({ selected, score }) => {
+      const shared = picked.map(
+        (look) =>
+          selected.filter((item) => look.selected.includes(item)).length,
+      )
+      return score - (Math.max(0, ...shared) / selected.length) * weight
+    })
+    const best = scores.indexOf(Math.max(...scores))
+    picked.push(...open.splice(best, 1))
+  }
+  return picked
+}
+
+/**
  * How well pieces and whole looks suit this person and this day. The
  * suggestions (generator.ts) and the swap of a single piece
  * (outfit-customization.ts) both ask here, so they never disagree.
