@@ -635,9 +635,9 @@ test('Ein Teil tauschen bleibt nach Neustart erhalten, der Rest bleibt gleich un
       .cutout,
   ).toBe(photo)
   expect(external).toEqual([])
-  expect(data.preferences.backupReminder.lastExportedRevision).toMatch(
-    /^[a-f0-9]{16}$/,
-  )
+  expect(
+    Date.parse(data.preferences.backupReminder.lastExportedAt),
+  ).toBeGreaterThanOrEqual(new Date(now).getTime())
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await look
     .getByRole('button', { name: 'Heute getragen', exact: true })
