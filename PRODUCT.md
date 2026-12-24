@@ -1,5 +1,14 @@
 # MyStyle
 
+## Version 0.53.0 – Die Umkleide sagt Ja oder Nein
+
+- «+», «Im Laden prüfen»: ein Foto vom Teil samt Preisschild genügt. Die App sagt Ja oder Nein und zeigt die Outfits, die damit aus dem Kleiderschrank entstehen. Ja gibt es ab drei Outfits. Ein Nein nennt den Grund: zu wenig passende Outfits oder ein sehr ähnliches Stück im Schrank.
+- Der Preis steht auch in Arbeitsstunden da, sobald der Lohn eingetragen ist. Der Lohn bleibt auf dem Gerät und geht nie an die KI.
+- Ohne Netz oder ohne KI reichen Art und Farbe von Hand. Was du selber wählst, überschreibt die Erkennung nicht.
+- Reicht der Kleiderschrank noch nicht für drei Outfits, steht «Noch kein Urteil» statt eines falschen Neins, samt dem, was fehlt.
+- «Gekauft» legt das Teil mit Foto und Preis in den Kleiderschrank. Den Preis zeigt danach auch die Ansicht des Stücks.
+- Länger nicht Getragenes zählt nur noch, wenn das Stück in der ganzen Zeit zur Jahreszeit passte. Die Winterjacke gilt im August nicht mehr als vergessen.
+
 ## Version 0.52.0 – Die Suche zeigt zuerst, was gut aussieht
 
 - Die Online-Suche stellt reine Produktfotos an den Anfang. Sie verlieren ihren Hintergrund sofort und ohne KI. Fotos mit Models folgen danach. Das kostet keine zusätzliche Suche.

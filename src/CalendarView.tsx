@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { dayLabel, localDay, type CalendarEntry } from './calendar'
-import { db, storageError } from './db'
+import { db } from './db'
 import { deleteCalendarEntry, saveCalendarEntry } from './calendar-db'
 import type { Garment } from './model'
 import type { SavedOutfit } from './outfit-model'
@@ -11,6 +11,7 @@ import { DayCalendar } from './DayCalendar'
 import { LookBands } from './LookBands'
 import { useClock } from './useWeather'
 import { useViewState } from './view-memory'
+import { useAction } from './use-action'
 
 export function PlanEditor({
   day,
@@ -35,8 +36,7 @@ export function PlanEditor({
   )
   const [note, setNote] = useState(existing?.note ?? '')
   const [baseline] = useState(() => JSON.stringify({ outfitId, status, note }))
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, run } = useAction()
   return (
     <Sheet
       title="Tag planen"
@@ -51,20 +51,14 @@ export function PlanEditor({
         className="plan-form"
         onSubmit={async (event) => {
           event.preventDefault()
-          setBusy(true)
-          setError('')
-          try {
+          await run(async () => {
             await saveCalendarEntry(
               { day, outfitId, status, note },
               existing?.updatedAt ?? null,
             )
             notify('Im Journal gespeichert.')
             onClose()
-          } catch (error) {
-            setError(storageError(error))
-          } finally {
-            setBusy(false)
-          }
+          })
         }}
       >
         <fieldset disabled={busy}>
@@ -137,8 +131,7 @@ export function CalendarView({
     entry?: CalendarEntry
   } | null>(null)
   const [confirm, setConfirm] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, setError, run } = useAction()
   const data = useLiveQuery(
     () =>
       db.transaction('r', db.calendar, db.outfits, async () => ({
@@ -235,16 +228,11 @@ export function CalendarView({
                     className="button danger"
                     disabled={busy}
                     onClick={async () => {
-                      setBusy(true)
-                      try {
+                      await run(async () => {
                         await deleteCalendarEntry(day, entry.updatedAt)
                         setConfirm(false)
                         notify('Der Eintrag wurde entfernt.')
-                      } catch (error) {
-                        setError(storageError(error))
-                      } finally {
-                        setBusy(false)
-                      }
+                      })
                     }}
                   >
                     Eintrag entfernen
@@ -266,19 +254,13 @@ export function CalendarView({
                     className="text-button"
                     disabled={busy}
                     onClick={async () => {
-                      setBusy(true)
-                      setError('')
-                      try {
+                      await run(async () => {
                         await saveCalendarEntry(
                           { ...entry, status: 'worn' },
                           entry.updatedAt,
                         )
                         notify('Als getragen vermerkt.')
-                      } catch (error) {
-                        setError(storageError(error))
-                      } finally {
-                        setBusy(false)
-                      }
+                      })
                     }}
                   >
                     <Check size={15} />

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { shiftDay, weekDays, type CalendarEntry } from '../src/calendar'
 import { dayColors, paletteGradient } from '../src/calendar-colors'
-import { recordWornOutfit, saveCalendarEntry } from '../src/calendar-db'
+import { markWorn, saveCalendarEntry } from '../src/calendar-db'
 import { WardrobeDatabase } from '../src/db'
 import {
   createDatabaseBackup,
@@ -96,7 +96,7 @@ it('bestätigt atomar, friert Farben ein, sichert sie und verwirft kaputte Snaps
   const db = new WardrobeDatabase(`history-${crypto.randomUUID()}`)
   try {
     await db.garments.bulkPut(pieces)
-    await recordWornOutfit(
+    await markWorn(
       pieces.map((item) => item.id),
       DEFAULT_OUTFIT_OPTIONS,
       '2020-01-02',
@@ -144,7 +144,7 @@ it('ein gescheiterter oder konkurrierender Trageeintrag hinterlässt kein neu ge
   try {
     await db.garments.bulkPut(pieces)
     await expect(
-      recordWornOutfit(
+      markWorn(
         pieces.map((item) => item.id),
         DEFAULT_OUTFIT_OPTIONS,
         '2199-01-01',
@@ -154,7 +154,7 @@ it('ein gescheiterter oder konkurrierender Trageeintrag hinterlässt kein neu ge
     ).rejects.toThrow('zukünftiges')
     expect(await db.outfits.count()).toBe(0)
     expect(await db.calendar.count()).toBe(0)
-    await recordWornOutfit(
+    await markWorn(
       pieces.map((item) => item.id),
       DEFAULT_OUTFIT_OPTIONS,
       '2020-01-02',
@@ -162,7 +162,7 @@ it('ein gescheiterter oder konkurrierender Trageeintrag hinterlässt kein neu ge
       db,
     )
     await expect(
-      recordWornOutfit(
+      markWorn(
         pieces.map((item) => item.id),
         DEFAULT_OUTFIT_OPTIONS,
         '2020-01-02',
@@ -180,7 +180,7 @@ it('zusammengeführte ältere Tragefarben bleiben sicherbar, wenn derselbe gespe
   const db = new WardrobeDatabase(`merged-history-${crypto.randomUUID()}`)
   try {
     await db.garments.bulkPut(pieces)
-    await recordWornOutfit(
+    await markWorn(
       pieces.map((item) => item.id),
       DEFAULT_OUTFIT_OPTIONS,
       '2020-01-02',

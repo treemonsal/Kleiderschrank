@@ -1,3 +1,4 @@
+import { drawScaled, readPixels } from './image'
 import type { PhotoPixels } from './photo-color'
 import type { packshotPixels } from './packshot'
 
@@ -21,28 +22,11 @@ function inBackground(pixels: PhotoPixels): Promise<Piece> {
   })
 }
 
-async function readPixels(
-  photo: Blob,
-  max: number,
-): Promise<PhotoPixels | undefined> {
+async function pixelsOnWhite(photo: Blob, max: number): Promise<PhotoPixels> {
   const image = await createImageBitmap(photo)
-  const scale = Math.min(1, max / Math.max(image.width, image.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(image.width * scale))
-  canvas.height = Math.max(1, Math.round(image.height * scale))
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return undefined
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const pixels = readPixels(drawScaled(image, max, '#fff'))
   image.close()
-  const { data, width, height } = context.getImageData(
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  )
-  return { data, width, height }
+  return pixels
 }
 
 /** The piece alone, trimmed and centred, or nothing for any other photo. */
@@ -51,8 +35,7 @@ export async function packshotCutout(
   max = 1024,
 ): Promise<Blob | undefined> {
   try {
-    const pixels = await readPixels(photo, max)
-    if (!pixels) return undefined
+    const pixels = await pixelsOnWhite(photo, max)
     // Without workers the page does the work itself.
     const piece = await inBackground(pixels).catch(async () =>
       (await import('./packshot')).packshotPixels(pixels),
@@ -76,6 +59,6 @@ export async function packshotCutout(
 
 /** Whether a photo can be cut out like that; a tiny copy is enough to tell. */
 export async function isPackshot(photo: Blob): Promise<boolean> {
-  const pixels = await readPixels(photo, 160)
-  return !!pixels && !!(await import('./packshot')).cutPackshot(pixels)
+  const pixels = await pixelsOnWhite(photo, 160)
+  return !!(await import('./packshot')).cutPackshot(pixels)
 }

@@ -1,5 +1,10 @@
 import type { PhotoAttributes } from './cloud-ai'
-import type { Category, Garment, GarmentDraft } from './model'
+import {
+  SINGULAR,
+  type Category,
+  type Garment,
+  type GarmentDraft,
+} from './model'
 
 /** Recognition fills in details, the cut-out removes the background. */
 export type PhotoStep = 'attributes' | 'cutout'
@@ -153,20 +158,16 @@ export function photoState(
   return online && (job.waitUntil ?? 0) <= now ? 'working' : 'waiting'
 }
 
-const NOUNS: Record<Category, [string, 'e' | 'es']> = {
-  Oberteile: ['Oberteil', 'es'],
-  Hosen: ['Hose', 'e'],
-  Kleider: ['Kleid', 'es'],
-  Jacken: ['Jacke', 'e'],
-  Schuhe: ['Schuhe', 'e'],
-  Accessoires: ['Accessoire', 'es'],
-}
+const NEUTER: Category[] = ['Oberteile', 'Kleider', 'Accessoires']
 /** A name nobody has to type: „Schwarze Hose“, „Blaues Oberteil“. */
 export function defaultName(item: Pick<Garment, 'category' | 'color'>): string {
-  const [noun, ending] = NOUNS[item.category]
+  const noun = SINGULAR[item.category]
   if (!item.color) return noun
   // „Rosa“ never changes, „Beige“ only takes the s.
   const color =
-    item.color === 'Rosa' ? item.color : item.color.replace(/e$/, '') + ending
+    item.color === 'Rosa'
+      ? item.color
+      : item.color.replace(/e$/, '') +
+        (NEUTER.includes(item.category) ? 'es' : 'e')
   return `${color} ${noun}`
 }

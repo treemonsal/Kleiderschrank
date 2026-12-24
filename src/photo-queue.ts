@@ -6,7 +6,8 @@ import {
   type AIConnection,
   type AIPartial,
 } from './cloud-ai'
-import { db } from './db'
+import { db, saveGarment } from './db'
+import type { Garment, GarmentDraft } from './model'
 import { readPhotoPixels } from './photo-color'
 import {
   applyPhotoPart,
@@ -17,7 +18,7 @@ import {
   photoProblem,
   photoStepFailed,
 } from './photo-jobs'
-import type { PhotoStep } from './photo-plan'
+import type { PhotoPlan, PhotoStep } from './photo-plan'
 import { analyzeInto, PhotoRun } from './photo-run'
 import { cutoutColor } from './product-search'
 
@@ -157,6 +158,28 @@ export function adoptPhotoRun(id: string, run: PhotoRun): Promise<void> {
   live.set(id, { run, settled })
   lockWindow()
   return settled
+}
+
+/**
+ * Saves a piece while its photo may still be worked on: from here on closing
+ * the view no longer stops the run, its results follow the piece.
+ */
+export async function saveWithRun(
+  draft: GarmentDraft,
+  plan: PhotoPlan | undefined,
+  run?: PhotoRun | null,
+  existing?: Garment,
+): Promise<string> {
+  if (run) run.kept = true
+  try {
+    const id = await saveGarment(draft, existing, db, plan)
+    if (run) void adoptPhotoRun(id, run)
+    else void resumePhotoJobs()
+    return id
+  } catch (error) {
+    if (run) run.kept = false
+    throw error
+  }
 }
 
 /** Stops the work for a piece that was taken back. */

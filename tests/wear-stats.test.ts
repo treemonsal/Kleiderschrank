@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { costPerWear, describeWear, wearStats } from '../src/wear-stats'
+import { describeWear, idlePieces, wearStats } from '../src/wear-stats'
 import type { CalendarEntry } from '../src/calendar'
+import type { Garment } from '../src/model'
 import type { SavedOutfit } from '../src/outfit-model'
 
 const outfit = (id: string, garmentIds: string[]) =>
@@ -35,11 +36,36 @@ describe('Tragestatistik', () => {
   })
 })
 
-describe('Kosten pro Tragen', () => {
-  it('teilt den Preis durch die Tragetage und zählt ungetragene als einmal', () => {
-    expect(costPerWear(undefined, 3)).toBeUndefined()
-    expect(costPerWear(60, 4)).toBe(15)
-    expect(costPerWear(60, 0)).toBe(60)
-    expect(costPerWear(10, 3)).toBe(3.33)
+describe('Ungetragene Stücke', () => {
+  const garment = (id: string, extra: Partial<Garment> = {}) =>
+    ({
+      id,
+      name: id,
+      category: 'Oberteile',
+      seasons: [],
+      createdAt: '2026-01-01T10:00:00.000Z',
+      ...extra,
+    }) as unknown as Garment
+  const days = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      entry(`2026-10-${String(index + 1).padStart(2, '0')}`, 'a'),
+    )
+  const outfits = [outfit('a', ['getragen'])]
+  const items = [
+    garment('getragen'),
+    garment('vergessen'),
+    garment('neu', { createdAt: '2026-10-15T10:00:00.000Z' }),
+    garment('sommer', { seasons: ['Sommer'] }),
+    garment('winterjacke', { category: 'Jacken', warmth: 3 }),
+  ]
+
+  it('nennt nur alte, zur Jahreszeit passende Stücke', () => {
+    expect([...idlePieces(items, days(20), outfits, '2026-10-24')]).toEqual([
+      'vergessen',
+    ])
+  })
+
+  it('schweigt, solange zu wenige Tage festgehalten sind', () => {
+    expect(idlePieces(items, days(19), outfits, '2026-10-24').size).toBe(0)
   })
 })

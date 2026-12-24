@@ -143,16 +143,6 @@ export interface WornUndo {
  * Confirms a worn day. For today, pieces that reached their usual wear count
  * move to the laundry (unless disabled); their names are returned.
  */
-export async function recordWornOutfit(
-  ids: string[],
-  options: OutfitOptions,
-  day: string,
-  expectedUpdatedAt: string | null = null,
-  database = db,
-): Promise<string[]> {
-  return (await markWorn(ids, options, day, expectedUpdatedAt, database)).washed
-}
-
 export async function markWorn(
   ids: string[],
   options: OutfitOptions,

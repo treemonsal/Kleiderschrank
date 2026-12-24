@@ -1,5 +1,5 @@
-import { db } from './db'
-import { DEFAULT_OUTFIT_OPTIONS, DEFAULT_PREFERENCES } from './outfit-model'
+import { db, readPreferences } from './db'
+import { DEFAULT_OUTFIT_OPTIONS } from './outfit-model'
 import { UserFacingError } from './constraints'
 import {
   parseStyleInterview,
@@ -18,8 +18,7 @@ export async function updateStyleInterview(
   database = db,
 ) {
   return database.transaction('rw', database.preferences, async () => {
-    const current =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+    const current = await readPreferences(database)
     if ((current.styleInterview?.updatedAt ?? null) !== expected)
       throw new UserFacingError(
         'Deine Antworten wurden inzwischen geändert. Schliesse das Stilgespräch und öffne es erneut.',

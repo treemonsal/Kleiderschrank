@@ -126,24 +126,11 @@ export async function deleteGarment(id: string, database = db): Promise<void> {
               : message,
           ),
         })
-      const preferences = await database.preferences.get('personal')
-      const swapped = preferences?.swaps?.some(
-        (note) => note.out === id || note.in === id,
-      )
-      const selected = preferences?.dailySelection?.garmentIds.includes(id)
-      if (preferences && (selected || swapped))
-        await database.preferences.put({
-          ...preferences,
-          ...(selected ? { dailySelection: undefined } : {}),
-          ...(swapped
-            ? {
-                swaps: preferences.swaps!.filter(
-                  (note) => note.out !== id && note.in !== id,
-                ),
-              }
-            : {}),
-          updatedAt: laterThan(preferences.updatedAt),
-        })
+      await clearTodayWith(id, database)
+      await changePreferences(database, ({ swaps }) => {
+        const kept = swaps?.filter((note) => note.out !== id && note.in !== id)
+        return kept?.length === swaps?.length ? undefined : { swaps: kept }
+      })
     },
   )
 }
@@ -297,40 +284,33 @@ export async function updateOutfit(
     })
   })
 }
-export async function savePreferences(
-  styles: Preferences['styles'],
-  colors: string[],
-  database = db,
-  expectedRevision?: string,
+/** The saved preferences, or the defaults on a fresh device. */
+export const readPreferences = async (database = db): Promise<Preferences> =>
+  (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+
+/** Changes preferences in one step; without a change nothing is written. */
+async function changePreferences(
+  database: WardrobeDatabase,
+  change: (current: Preferences) => Partial<Preferences> | undefined,
 ): Promise<void> {
   await database.transaction('rw', database.preferences, async () => {
-    const current = await database.preferences.get('personal')
-    if (
-      expectedRevision !== undefined &&
-      styleProfileRevision(current ?? DEFAULT_PREFERENCES) !== expectedRevision
-    )
-      throw new UserFacingError(
-        'Deine Stilvorlieben wurden inzwischen geändert. Deine Auswahl bleibt hier erhalten. Schliesse das Fenster und öffne es erneut, damit keine neueren Angaben überschrieben werden.',
-      )
-    await updatePreferences(
-      {
-        styles: [...styles],
-        colors: [...colors],
-        ...(current?.styleProfile
-          ? {
-              styleProfile: {
-                ...current.styleProfile,
-                avoidColors: current.styleProfile.avoidColors.filter(
-                  (color) => !colors.includes(color),
-                ),
-              },
-            }
-          : {}),
-      },
-      database,
-    )
+    const current = await readPreferences(database)
+    const patch = change(current)
+    if (patch)
+      await database.preferences.put({
+        ...current,
+        ...patch,
+        updatedAt: laterThan(current.updatedAt),
+      })
   })
 }
+/** Today's outfit goes once one of its pieces is out. */
+const clearTodayWith = (id: string, database: WardrobeDatabase) =>
+  changePreferences(database, ({ dailySelection }) =>
+    dailySelection?.garmentIds.includes(id)
+      ? { dailySelection: undefined }
+      : undefined,
+  )
 export async function updatePreferences(
   patch: Partial<
     Pick<
@@ -345,43 +325,18 @@ export async function updatePreferences(
       | 'backupReminder'
       | 'styleProfile'
       | 'shopping'
+      | 'wage'
     >
   >,
   database = db,
 ): Promise<void> {
-  await database.transaction('rw', database.preferences, async () => {
-    const current =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
-    await database.preferences.put({
-      ...current,
-      ...patch,
-      ...('styles' in patch || 'colors' in patch || 'styleProfile' in patch
-        ? { dailySelection: undefined }
-        : {}),
-      updatedAt: laterThan(current.updatedAt),
-    })
-  })
+  await changePreferences(database, () => ({
+    ...patch,
+    ...('styles' in patch || 'colors' in patch || 'styleProfile' in patch
+      ? { dailySelection: undefined }
+      : {}),
+  }))
 }
-export async function saveOutfitOptions(
-  patch: Partial<OutfitOptions>,
-  database = db,
-): Promise<void> {
-  await database.transaction('rw', database.preferences, async () => {
-    const current =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
-    await database.preferences.put({
-      ...current,
-      dailySelection: undefined,
-      outfitOptions: {
-        ...DEFAULT_OUTFIT_OPTIONS,
-        ...current.outfitOptions,
-        ...patch,
-      },
-      updatedAt: laterThan(current.updatedAt),
-    })
-  })
-}
-
 export function styleProfileRevision(preferences: Preferences) {
   return JSON.stringify([
     preferences.styles,
@@ -403,38 +358,29 @@ export async function saveStyleProfile(
     colors.some((color) => parsed.avoidColors.includes(color))
   )
     throw new UserFacingError('Bitte prüfe deine Stilrichtungen und Farben.')
-  await database.transaction('rw', database.preferences, async () => {
-    const current =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+  await changePreferences(database, (current) => {
     if (styleProfileRevision(current) !== expectedRevision)
       throw new UserFacingError(
         'Dein Stilprofil wurde inzwischen geändert. Schliesse den Stilcheck und öffne ihn erneut.',
       )
-    const updatedAt = laterThan(current.updatedAt)
-    await database.preferences.put(
-      parsed.status === 'skipped'
-        ? {
-            ...current,
-            styleProfile: {
-              ...(current.styleProfile ?? parsed),
-              status: 'skipped',
-            },
-            updatedAt,
-          }
-        : {
-            ...current,
-            styles: [...new Set(styles)],
-            colors: [...new Set(colors)],
-            styleProfile: parsed,
-            dailySelection: undefined,
-            outfitOptions: {
-              ...DEFAULT_OUTFIT_OPTIONS,
-              ...current.outfitOptions,
-              occasion: parsed.usualOccasion,
-            },
-            updatedAt,
-          },
-    )
+    if (parsed.status === 'skipped')
+      return {
+        styleProfile: {
+          ...(current.styleProfile ?? parsed),
+          status: 'skipped',
+        },
+      }
+    return {
+      styles: [...new Set(styles)],
+      colors: [...new Set(colors)],
+      styleProfile: parsed,
+      dailySelection: undefined,
+      outfitOptions: {
+        ...DEFAULT_OUTFIT_OPTIONS,
+        ...current.outfitOptions,
+        occasion: parsed.usualOccasion,
+      },
+    }
   })
 }
 
@@ -521,16 +467,7 @@ export async function saveGarment(
       const job = createPhotoJob(garment, plan, previous)
       if (job) await database.photoJobs.put(job)
       else if (previous) await database.photoJobs.delete(garment.id)
-      const preferences = await database.preferences.get('personal')
-      if (
-        garment.inLaundry &&
-        preferences?.dailySelection?.garmentIds.includes(garment.id)
-      )
-        await database.preferences.put({
-          ...preferences,
-          dailySelection: undefined,
-          updatedAt: laterThan(preferences.updatedAt),
-        })
+      if (garment.inLaundry) await clearTodayWith(garment.id, database)
     },
   )
   return garment.id
@@ -645,7 +582,7 @@ export async function sortedGarments(database = db): Promise<Garment[]> {
 }
 /** Part of an outfit, a rating or today's choice. */
 export async function garmentInUse(id: string, database = db) {
-  const today = (await database.preferences.get('personal'))?.dailySelection
+  const today = (await readPreferences(database)).dailySelection
   return (
     !!today?.garmentIds.includes(id) ||
     (await database.outfits.where('garmentIds').equals(id).count()) > 0 ||
@@ -734,13 +671,7 @@ export async function setArchived(
           ? { ...rest, archivedAt: current.archivedAt ?? now, updatedAt: now }
           : { ...rest, updatedAt: now },
       )
-      const preferences = await database.preferences.get('personal')
-      if (archived && preferences?.dailySelection?.garmentIds.includes(id))
-        await database.preferences.put({
-          ...preferences,
-          dailySelection: undefined,
-          updatedAt: laterThan(preferences.updatedAt),
-        })
+      if (archived) await clearTodayWith(id, database)
     },
   )
 }
@@ -764,13 +695,7 @@ export async function setLaundry(
         ...(!inLaundry && current.inLaundry ? { washedAt: now } : {}),
         updatedAt: now,
       })
-      const preferences = await database.preferences.get('personal')
-      if (inLaundry && preferences?.dailySelection?.garmentIds.includes(id))
-        await database.preferences.put({
-          ...preferences,
-          dailySelection: undefined,
-          updatedAt: laterThan(preferences.updatedAt),
-        })
+      if (inLaundry) await clearTodayWith(id, database)
     },
   )
 }

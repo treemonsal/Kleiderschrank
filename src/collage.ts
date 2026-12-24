@@ -1,3 +1,4 @@
+import { openImage } from './image'
 import type { Garment } from './model'
 
 /**
@@ -24,26 +25,21 @@ export async function garmentCollage(
       y = Math.floor(index / columns) * height
     const photo = item.cutout || item.photo
     if (photo) {
-      const url = URL.createObjectURL(photo)
-      try {
-        const image = new Image()
-        image.src = url
-        await image.decode()
-        signal.throwIfAborted()
-        const scale = Math.min(
-          (cell - 24) / image.naturalWidth,
-          (height - 68) / image.naturalHeight,
-        )
-        context.drawImage(
-          image,
-          x + (cell - image.naturalWidth * scale) / 2,
-          y + 8 + (height - 68 - image.naturalHeight * scale) / 2,
-          image.naturalWidth * scale,
-          image.naturalHeight * scale,
-        )
-      } finally {
-        URL.revokeObjectURL(url)
-      }
+      const image = await openImage(photo, 'Ein Foto lässt sich nicht öffnen.')
+      signal.throwIfAborted()
+      const scale = Math.min(
+        (cell - 24) / image.width,
+        (height - 68) / image.height,
+      )
+      const w = image.width * scale
+      const h = image.height * scale
+      context.drawImage(
+        image,
+        x + (cell - w) / 2,
+        y + 8 + (height - 68 - h) / 2,
+        w,
+        h,
+      )
     } else {
       context.fillStyle = '#55555a'
       context.font = '18px sans-serif'

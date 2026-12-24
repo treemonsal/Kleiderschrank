@@ -12,11 +12,6 @@ export interface AIAnswer {
   text: string
   provider: AIProvider
 }
-export const PROVIDER_LABELS: Record<AIProvider, string> = {
-  primary: 'Qwen3-VL',
-  backup: 'Ersatz-KI Qwen3-VL',
-  text: 'Ersatz-KI ohne Bild',
-}
 
 const clean = (text: string) =>
   text

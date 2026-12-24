@@ -17,9 +17,9 @@ import {
   type GarmentDraft,
 } from './model'
 import { preparePhoto } from './photos'
-import { db, saveGarment, storageError } from './db'
+import { db, storageError } from './db'
 import { haptic } from './haptics'
-import { adoptPhotoRun, holdPhotoJob, resumePhotoJobs } from './photo-queue'
+import { holdPhotoJob, saveWithRun } from './photo-queue'
 import { openAfterRun } from './photo-jobs'
 import {
   BLANK_DRAFT,
@@ -191,24 +191,18 @@ export function Editor({
     }
   }
   async function store(): Promise<boolean> {
-    const running = pending.length ? run.current : null
-    // From here on closing this form no longer stops the analysis.
-    if (running) running.kept = true
     setBusy(true)
     setError('')
     try {
       await loaded.current
-      const id = await saveGarment(
+      await saveWithRun(
         { ...draft, name: draft.name.trim() || defaultName(draft) },
-        base,
-        db,
         photoPlan(),
+        pending.length ? run.current : null,
+        base,
       )
-      if (running) void adoptPhotoRun(id, running)
-      else void resumePhotoJobs()
       return true
     } catch (err) {
-      if (running) running.kept = false
       setError(storageError(err))
       return false
     } finally {

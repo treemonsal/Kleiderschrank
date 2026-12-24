@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { readAIConnection } from './cloud-ai'
-import { addStarterPieces, db, storageError } from './db'
+import { addStarterPieces, db } from './db'
 import { packshotCutout } from './packshot-cutout'
 import { resumePhotoJobs } from './photo-queue'
 import { preparePhoto } from './photos'
@@ -11,6 +11,7 @@ import { useGoogleSession } from './DriveSync'
 import { haptic } from './haptics'
 import type { Category, GarmentDraft } from './model'
 import { ErrorMessage, GarmentPicture } from './ui'
+import { useAction } from './use-action'
 
 /**
  * Real product photos (no person) found once with the app's own search;
@@ -121,8 +122,7 @@ export function StarterPicker({
   notify: (message: string) => void
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, setError, run } = useAction()
   const google = useGoogleSession()
   // Real photos, loaded once through the search worker; drawings until then
   // and whenever a shop image is gone.
@@ -163,9 +163,7 @@ export function StarterPicker({
   }
   async function add() {
     haptic('success')
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       const drafts: GarmentDraft[] = await Promise.all(
         STARTER_PIECES.filter((piece) => picked.has(piece.name)).map(
           async ({ name, category, color }) => {
@@ -209,10 +207,7 @@ export function StarterPicker({
           ? 'Ein Stück liegt im Kleiderschrank.'
           : `${drafts.length} Stücke liegen im Kleiderschrank.`,
       )
-    } catch (caught) {
-      setError(storageError(caught))
-      setBusy(false)
-    }
+    })
   }
   return (
     <section className="starter" aria-label="Was besitzt du?">

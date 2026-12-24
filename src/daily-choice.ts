@@ -1,11 +1,7 @@
-import { db } from './db'
+import { db, readPreferences } from './db'
 import { localDay, laterThan } from './calendar'
 import { eligibleGarments } from './eligible'
-import {
-  DEFAULT_PREFERENCES,
-  isCompleteOutfit,
-  type OutfitOptions,
-} from './outfit-model'
+import { isCompleteOutfit, type OutfitOptions } from './outfit-model'
 import { weatherFresh } from './weather'
 import { UserFacingError } from './constraints'
 
@@ -28,8 +24,7 @@ export async function chooseLookForToday(
       throw new UserFacingError(
         'Für heute ist schon ein Outfit im Journal eingetragen.',
       )
-    const preferences =
-      (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+    const preferences = await readPreferences(database)
     const items = await database.garments.toArray(),
       savedWeather = await database.weather.get('local')
     const weather =

@@ -16,6 +16,16 @@ describe('Online-KI: keine ungeprüften Daten oder beliebigen Uploadziele', () =
       parseAttributes({ ...attributes, styles: ['Casual', 'Casual'] }),
     ).toEqual(attributes)
   })
+  it('liest den Preis vom Schild, ein unlesbarer verwirft nichts', () => {
+    for (const [price, read] of [
+      [89.9, 89.9],
+      ["1'299.50", 1299.5],
+      [null, undefined],
+      ['EUR 20', undefined],
+      [-5, undefined],
+    ] as const)
+      expect(parseAttributes({ ...attributes, price }).price).toBe(read)
+  })
   it.each([
     { ...attributes, name: '' },
     { ...attributes, category: 'KI sagt Jeans' },

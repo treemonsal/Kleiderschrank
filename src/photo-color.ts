@@ -1,3 +1,5 @@
+import { drawScaled, openImage, readPixels } from './image'
+
 export type Rgb = readonly [number, number, number]
 export interface PhotoPixels {
   width: number
@@ -134,34 +136,9 @@ export function samplePhotoColor(
 }
 
 export async function readPhotoPixels(photo: Blob): Promise<PhotoPixels> {
-  const url = URL.createObjectURL(photo)
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image()
-      img.onload = () => resolve(img)
-      img.onerror = () =>
-        reject(
-          new Error('Das Foto konnte nicht für die Farbprobe geöffnet werden.'),
-        )
-      img.src = url
-    })
-    const scale = Math.min(
-      1,
-      320 / Math.max(image.naturalWidth, image.naturalHeight),
-    )
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context)
-      throw new Error(
-        'Die Farbprobe ist in diesem Browser nicht verfügbar. Du kannst die Farbe weiterhin selbst wählen.',
-      )
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
-    canvas.width = canvas.height = 0
-    return { width: pixels.width, height: pixels.height, data: pixels.data }
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  const image = await openImage(
+    photo,
+    'Das Foto konnte nicht für die Farbprobe geöffnet werden.',
+  )
+  return readPixels(drawScaled(image, 320))
 }

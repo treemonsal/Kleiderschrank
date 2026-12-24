@@ -1,7 +1,7 @@
 import { accessorySets } from './accessories'
 import { eligibleGarments } from './eligible'
 import { explainLook } from './look-reasons'
-import { createLookScorer, isBase, isPullover } from './look-score'
+import { createLookScorer, isBase, isPullover, pickVaried } from './look-score'
 import {
   acceptsRefinement,
   refinementChanges,
@@ -342,33 +342,10 @@ export function generateOutfits(
   const open = [...candidates.values()].sort(
     (a, b) => b.score - a.score || a.key.localeCompare(b.key),
   )
-  const results: Look[] = []
-  // Prefer visibly different bases over three looks that only swap a shoe.
-  while (open.length && results.length < 3) {
-    let first = 0,
-      bestScore = -Infinity
-    for (let index = 0; index < open.length; index++) {
-      const candidate = open[index]
-      const overlap = results.length
-        ? Math.max(
-            ...results.map(
-              (result) =>
-                candidate.selected.filter((item) =>
-                  result.selected.includes(item),
-                ).length / candidate.selected.length,
-            ),
-          )
-        : 0
-      const score =
-        candidate.score -
-        overlap * (variety === 'familiar' ? 3 : variety === 'explore' ? 8 : 5)
-      if (score > bestScore) {
-        first = index
-        bestScore = score
-      }
-    }
-    results.push(open.splice(first, 1)[0])
-  }
+  const results = pickVaried(
+    open,
+    variety === 'familiar' ? 3 : variety === 'explore' ? 8 : 5,
+  )
   return results.map(({ selected, key, score }) => ({
     key,
     garmentIds: selected.map((item) => item.id),

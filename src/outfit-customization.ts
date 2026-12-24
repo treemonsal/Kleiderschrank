@@ -1,4 +1,4 @@
-import { db } from './db'
+import { db, readPreferences } from './db'
 import { topLayer } from './layers'
 import { createLookScorer } from './look-score'
 import { tooCasualFor } from './styling-rules'
@@ -6,7 +6,6 @@ import { recordSwap } from './swap-history'
 import { localDay, laterThan } from './calendar'
 import { eligibleGarments } from './eligible'
 import {
-  DEFAULT_PREFERENCES,
   isCompleteOutfit,
   outfitKey,
   type OutfitOptions,
@@ -117,8 +116,7 @@ export async function swapDailyPiece(
       database.weather,
     ],
     async () => {
-      const preferences =
-        (await database.preferences.get('personal')) ?? DEFAULT_PREFERENCES
+      const preferences = await readPreferences(database)
       const entry = await database.calendar.get(input.day)
       if (
         (entry?.updatedAt ?? null) !== input.expectedEntry ||

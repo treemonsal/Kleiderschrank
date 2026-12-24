@@ -10,9 +10,9 @@ import type {
 } from './outfit-model'
 import type { WeatherDay } from './weather'
 import { ErrorMessage } from './ui'
-import { storageError } from './db'
 import { refinementChoices, applyDailyRefinement } from './daily-refinement'
 import type { OutfitRefinement } from './refinement-model'
+import { useAction } from './use-action'
 
 type Intent = OutfitRefinement['intent']
 const SHORT: Record<Intent, string> = {
@@ -55,8 +55,7 @@ export function DailyRefinement(props: RefinementProps) {
   }>()
   const candidate = preview?.choices[preview.index]
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, setError, run } = useAction()
   const { onPreview } = props
   useEffect(() => onPreview(candidate?.garmentIds), [candidate, onPreview])
   useEffect(() => () => onPreview(undefined), [onPreview])
@@ -155,9 +154,7 @@ export function DailyRefinement(props: RefinementProps) {
               disabled={busy}
               onClick={async () => {
                 const { snapshot, request } = preview
-                setBusy(true)
-                setError('')
-                try {
+                await run(async () => {
                   await applyDailyRefinement({
                     day: snapshot.day,
                     options: snapshot.options,
@@ -176,11 +173,7 @@ export function DailyRefinement(props: RefinementProps) {
                   })
                   setPreview(undefined)
                   props.notify('Outfit angepasst.')
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
+                })
               }}
             >
               Übernehmen

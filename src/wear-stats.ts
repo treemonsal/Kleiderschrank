@@ -1,5 +1,8 @@
-import { localDay, type CalendarEntry } from './calendar'
+import { localDay, shiftDay, type CalendarEntry } from './calendar'
+import type { Garment } from './model'
 import type { SavedOutfit } from './outfit-model'
+import { seasonFor } from './styling-rules'
+import { dayNeeds, unsuitable } from './weather-fit'
 
 export interface WearStats {
   count: number
@@ -52,8 +55,42 @@ export const formatChf = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value)
 
-/** Price divided by confirmed wear days; undefined without a price. */
-export function costPerWear(price: number | undefined, wears = 0) {
-  if (price === undefined) return undefined
-  return Math.round((price / Math.max(1, wears)) * 100) / 100
+/** Two months without being worn, while enough other days are recorded. */
+const IDLE_DAYS = 60
+const RECORDED_DAYS = 20
+
+/**
+ * Pieces that hang around: there for two months, right for the season and
+ * still in none of the recorded outfits. Without a kept journal nobody can
+ * tell, so then there are none.
+ */
+export function idlePieces(
+  items: Garment[],
+  entries: CalendarEntry[],
+  outfits: SavedOutfit[],
+  today = localDay(),
+): Set<string> {
+  const since = shiftDay(today, -IDLE_DAYS)!
+  const recorded = entries.filter(
+    (entry) =>
+      entry.status === 'worn' && entry.day > since && entry.day <= today,
+  )
+  if (recorded.length < RECORDED_DAYS) return new Set()
+  const worn = wearStats(recorded, outfits, today)
+  // A coat in October: too warm for it most of the time, so not idle yet.
+  const seasons = [seasonFor(since), seasonFor(today)]
+  return new Set(
+    items
+      .filter(
+        (item) =>
+          !worn.has(item.id) &&
+          localDay(new Date(item.createdAt)) <= since &&
+          seasons.every(
+            (season) =>
+              (!item.seasons.length || item.seasons.includes(season)) &&
+              !unsuitable(item, dayNeeds(undefined, season)),
+          ),
+      )
+      .map((item) => item.id),
+  )
 }

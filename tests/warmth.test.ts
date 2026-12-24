@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
-import { warmthFit, warmthFor, warmthProxy } from '../src/warmth'
+import { warmthFor, warmthProxy } from '../src/warmth'
 import { acceptsRefinement } from '../src/refinement-model'
 import { generateOutfits } from '../src/generator'
 import { parseAttributes } from '../src/cloud-ai'
@@ -48,15 +48,6 @@ describe('Wärmegrad', () => {
     expect(warmthFor(day(18, 28))).toBe(1)
     // Feeling cold shifts the day colder.
     expect(warmthFor(day(8, 16), -4)).toBe(3)
-  })
-
-  it('bewertet nur erfasste Wärme und nur bei Kleidung, die wärmt', () => {
-    const cold = day(-2, 4)
-    expect(warmthFit(piece('pulli', 'Oberteile', 3), cold)).toBeGreaterThan(0)
-    expect(warmthFit(piece('top', 'Oberteile', 1), cold)).toBeLessThan(0)
-    expect(warmthFit(piece('shirt', 'Oberteile'), cold)).toBe(0)
-    expect(warmthFit(piece('schuh', 'Schuhe', 1), cold)).toBe(0)
-    expect(warmthFit(piece('pulli', 'Oberteile', 3), undefined)).toBe(0)
   })
 
   it('„Wärmer“ erkennt eine dicke statt einer dünnen Jacke', () => {

@@ -26,7 +26,8 @@ import { PairingSuggestions } from './PairingSuggestions'
 import { stopPhotoJob } from './photo-queue'
 import { ErrorMessage, GarmentPicture, Sheet } from './ui'
 import { WARMTH_LABELS } from './warmth'
-import { lastWorn, type WearStats } from './wear-stats'
+import { formatChf, lastWorn, type WearStats } from './wear-stats'
+import { useAction } from './use-action'
 
 /** One piece: photo, facts, what goes with it, and what can be done with it. */
 export function GarmentDetail({
@@ -54,8 +55,7 @@ export function GarmentDetail({
   onArchived: (archived: boolean) => void
 }) {
   const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, setError, run } = useAction()
   const [recutting, setCutting] = useState(false)
   const cutting = recutting || preparing
   const cutWork = useRef<AbortController | null>(null)
@@ -108,15 +108,10 @@ export function GarmentDetail({
     }
   }
   async function archive(archived: boolean) {
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       await setArchived(item.id, archived)
       onArchived(archived)
-    } catch (err) {
-      setError(storageError(err))
-      setBusy(false)
-    }
+    })
   }
   return (
     <Sheet
@@ -177,6 +172,7 @@ export function GarmentDetail({
               ['Saison', item.seasons.join(', ')],
               ['Wärme', item.warmth ? WARMTH_LABELS[item.warmth] : ''],
               ['Stil', item.styles.join(', ')],
+              ['Preis', item.price ? formatChf(item.price) : ''],
               ['Notiz', item.notes],
             ] as const
           )
@@ -200,15 +196,9 @@ export function GarmentDetail({
               aria-pressed={!!item.inLaundry}
               onClick={async () => {
                 haptic()
-                setBusy(true)
-                setError('')
-                try {
+                await run(async () => {
                   await setLaundry(item.id, !item.inLaundry)
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
+                })
               }}
             >
               <LaundryIcon size={16} />
@@ -238,15 +228,9 @@ export function GarmentDetail({
               disabled={busy}
               onClick={async () => {
                 haptic()
-                setBusy(true)
-                setError('')
-                try {
+                await run(async () => {
                   await onFavorite()
-                } catch (error) {
-                  setError(storageError(error))
-                } finally {
-                  setBusy(false)
-                }
+                })
               }}
             >
               <Heart
@@ -277,16 +261,11 @@ export function GarmentDetail({
                 className="button danger"
                 disabled={busy}
                 onClick={async () => {
-                  setBusy(true)
-                  try {
+                  await run(async () => {
                     await deleteGarment(item.id)
                     stopPhotoJob(item.id)
                     onDeleted()
-                  } catch (err) {
-                    setError(storageError(err))
-                  } finally {
-                    setBusy(false)
-                  }
+                  })
                 }}
               >
                 {busy ? 'Wird gelöscht …' : 'Endgültig löschen'}

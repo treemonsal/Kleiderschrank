@@ -8,21 +8,17 @@ import {
   ThumbsUp,
 } from 'lucide-react'
 import { COLORS, STYLES, type Garment } from './model'
-import {
-  DEFAULT_PREFERENCES,
-  OCCASIONS,
-  type Preferences,
-  type StyleProfile,
-} from './outfit-model'
+import { OCCASIONS, type Preferences, type StyleProfile } from './outfit-model'
 import {
   db,
   removeOutfitFeedback,
   saveStyleProfile,
-  storageError,
   styleProfileRevision,
+  readPreferences,
 } from './db'
 import { DEFAULT_STYLE_PROFILE, FEEDBACK_REASONS } from './personalization'
 import { ErrorMessage, Sheet } from './ui'
+import { useAction } from './use-action'
 
 function StyleCheck({
   current,
@@ -59,12 +55,9 @@ function StyleCheck({
       ?.scrollTo({ top: 0, behavior: 'instant' })
     stepStart.current?.focus({ preventScroll: true })
   }, [step])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, run } = useAction()
   async function save(skip = false) {
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       await saveStyleProfile(
         { ...profile, status: skip ? 'skipped' : 'completed' },
         styles,
@@ -77,11 +70,7 @@ function StyleCheck({
           : 'Dein Stilprofil ist gespeichert. Neue Vorschläge berücksichtigen deine Antworten.',
       )
       onClose()
-    } catch (error) {
-      setError(storageError(error))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
   const toggleStyle = (style: (typeof STYLES)[number]) =>
     setStyles((previous) =>
@@ -313,30 +302,17 @@ export function StyleProfileCard({
 }) {
   const state = useLiveQuery(() =>
     db.transaction('r', db.preferences, db.feedback, async () => ({
-      preferences:
-        (await db.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+      preferences: await readPreferences(),
       feedback: await db.feedback.orderBy('updatedAt').reverse().toArray(),
     })),
   )
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, setError, run } = useAction()
   if (!state || (invitation && state.preferences.styleProfile && !open))
     return null
   const completed = state.preferences.styleProfile?.status === 'completed'
-  async function act(action: () => Promise<unknown>) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-    } catch (error) {
-      setError(storageError(error))
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <>
       <section
@@ -363,7 +339,7 @@ export function StyleProfileCard({
               className="text-button"
               disabled={busy}
               onClick={() =>
-                void act(async () => {
+                void run(async () => {
                   await saveStyleProfile(
                     { ...DEFAULT_STYLE_PROFILE, status: 'skipped' },
                     state.preferences.styles,
@@ -437,7 +413,7 @@ export function StyleProfileCard({
                     className="text-button"
                     disabled={busy}
                     onClick={() =>
-                      void act(async () => {
+                      void run(async () => {
                         await removeOutfitFeedback(entry.id, entry.updatedAt)
                         notify('Bewertung zurückgenommen.')
                       })
@@ -471,7 +447,7 @@ export function StyleProfileCard({
                     className="button danger"
                     disabled={busy}
                     onClick={() =>
-                      void act(async () => {
+                      void run(async () => {
                         await db.feedback.clear()
                         setConfirm(false)
                         notify('Alle Bewertungen wurden zurückgesetzt.')

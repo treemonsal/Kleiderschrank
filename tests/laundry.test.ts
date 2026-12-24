@@ -3,7 +3,7 @@ import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
 import { dueForWash, wearsSinceWash } from '../src/laundry'
 import { localDay, shiftDay, type CalendarEntry } from '../src/calendar'
-import { recordWornOutfit } from '../src/calendar-db'
+import { markWorn } from '../src/calendar-db'
 import { setLaundry, updatePreferences, WardrobeDatabase } from '../src/db'
 import type { Garment } from '../src/model'
 import { DEFAULT_OUTFIT_OPTIONS, type SavedOutfit } from '../src/outfit-model'
@@ -69,9 +69,9 @@ describe('Automatische Wäsche beim Tragen', () => {
       await db.garments.bulkPut(pieces)
       const today = localDay()
       const yesterday = shiftDay(today, -1)!
-      await recordWornOutfit(ids, DEFAULT_OUTFIT_OPTIONS, yesterday, null, db)
+      await markWorn(ids, DEFAULT_OUTFIT_OPTIONS, yesterday, null, db)
       expect(
-        await recordWornOutfit(ids, DEFAULT_OUTFIT_OPTIONS, today, null, db),
+        (await markWorn(ids, DEFAULT_OUTFIT_OPTIONS, today, null, db)).washed,
       ).toEqual(['hemd'])
       expect((await db.garments.get('hemd'))?.inLaundry).toBe(true)
       expect((await db.garments.get('hose'))?.inLaundry).toBeFalsy()
@@ -97,7 +97,7 @@ describe('Automatische Wäsche beim Tragen', () => {
     try {
       await db.garments.bulkPut(pieces)
       const today = localDay()
-      await recordWornOutfit(
+      await markWorn(
         ids,
         DEFAULT_OUTFIT_OPTIONS,
         shiftDay(today, -2)!,
@@ -105,17 +105,19 @@ describe('Automatische Wäsche beim Tragen', () => {
         db,
       )
       expect(
-        await recordWornOutfit(
-          ids,
-          DEFAULT_OUTFIT_OPTIONS,
-          shiftDay(today, -1)!,
-          null,
-          db,
-        ),
+        (
+          await markWorn(
+            ids,
+            DEFAULT_OUTFIT_OPTIONS,
+            shiftDay(today, -1)!,
+            null,
+            db,
+          )
+        ).washed,
       ).toEqual([])
       await updatePreferences({ autoLaundry: false }, db)
       expect(
-        await recordWornOutfit(ids, DEFAULT_OUTFIT_OPTIONS, today, null, db),
+        (await markWorn(ids, DEFAULT_OUTFIT_OPTIONS, today, null, db)).washed,
       ).toEqual([])
       expect((await db.garments.get('hemd'))?.inLaundry).toBeFalsy()
     } finally {

@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { makeAvatar } from './avatar'
-import { storageError, updatePreferences } from './db'
+import { updatePreferences } from './db'
 import { haptic } from './haptics'
 import { ErrorMessage, Sheet } from './ui'
+import { useAction } from './use-action'
 
 /**
  * Name and picture on the profile. Without an own name the Google account
@@ -26,8 +27,7 @@ export function NameSheet({
 }) {
   const [name, setName] = useState(current)
   const [picture, setPicture] = useState(avatar)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, error, setError, run } = useAction()
   const shown = picture ?? googlePicture
   async function choose(file?: File) {
     if (!file) return
@@ -41,9 +41,7 @@ export function NameSheet({
   async function save(event: FormEvent) {
     event.preventDefault()
     haptic('success')
-    setBusy(true)
-    setError('')
-    try {
+    await run(async () => {
       const value = name.trim().slice(0, 40)
       await updatePreferences({
         displayName: value || undefined,
@@ -51,10 +49,7 @@ export function NameSheet({
       })
       notify('Dein Profil ist gespeichert.')
       onClose()
-    } catch (caught) {
-      setError(storageError(caught))
-      setBusy(false)
-    }
+    })
   }
   return (
     <Sheet

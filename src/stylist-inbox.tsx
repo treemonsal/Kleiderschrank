@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from './db'
-import { DEFAULT_PREFERENCES } from './outfit-model'
+import { db, readPreferences } from './db'
 import { interviewNotice } from './style-interview'
 
 export const STYLIST_READ_KEY = 'mystyle-stylist-read-v1'
@@ -41,8 +40,7 @@ export function useStylistInbox() {
   const data = useLiveQuery(async () => {
     try {
       return await db.transaction('r', db.preferences, db.chat, async () => ({
-        preferences:
-          (await db.preferences.get('personal')) ?? DEFAULT_PREFERENCES,
+        preferences: await readPreferences(),
         reply: (await db.chat.get('stylist'))?.messages
           .filter((m) => m.role === 'assistant')
           .at(-1)?.id,
